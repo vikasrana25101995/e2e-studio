@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { app, BrowserWindow } from 'electron';
 
-if (process.env.E2E_USER_DATA) app.setPath('userData', process.env.E2E_USER_DATA);
+if (!app.isPackaged && process.env.E2E_USER_DATA) app.setPath('userData', process.env.E2E_USER_DATA);
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -18,7 +18,7 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 
-  const devUrl = process.env.E2E_RENDERER_URL;
+  const devUrl = !app.isPackaged ? process.env.E2E_RENDERER_URL : undefined;
   if (devUrl) void win.loadURL(devUrl);
   else void win.loadFile(join(__dirname, 'renderer', 'index.html'));
 }

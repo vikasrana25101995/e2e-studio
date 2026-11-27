@@ -24,5 +24,8 @@ describe('desktop app', () => {
   it('opens the main window with a locked-down renderer', async () => {
     expect(await page.title()).toBe('E2E Studio');
     expect(await page.evaluate(() => typeof (globalThis as { require?: unknown }).require)).toBe('undefined');
+    expect(await page.evaluate(() => typeof (globalThis as { process?: unknown }).process)).toBe('undefined');
+    expect(await page.evaluate(() => typeof (window as unknown as { e2e?: unknown }).e2e)).toBe('object');
+    expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').count()).toBe(1);
   });
 });

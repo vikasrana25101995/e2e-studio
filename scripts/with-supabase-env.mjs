@@ -1,7 +1,13 @@
 // Runs a command with the local Supabase URL/anon key exported for tests and the Vite build.
 import { execFileSync, spawn } from 'node:child_process';
 
-const out = execFileSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8' });
+let out;
+try {
+  out = execFileSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8' });
+} catch {
+  console.error('Local Supabase is not running. Start it with `supabase start`.');
+  process.exit(1);
+}
 const env = {};
 for (const line of out.split('\n')) {
   const m = line.match(/^([A-Z_]+)="?(.*?)"?$/);
