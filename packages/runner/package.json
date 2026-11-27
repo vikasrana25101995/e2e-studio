@@ -1,0 +1,10 @@
+{
+  "name": "@e2e-studio/runner",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@e2e-studio/steps": "*",
+    "playwright": "^1.65.1"
+  }
+}
