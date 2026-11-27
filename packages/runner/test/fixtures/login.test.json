@@ -1,0 +1,11 @@
+{
+  "title": "Login shows welcome",
+  "steps": [
+    { "action": "goto", "url": "login.html" },
+    { "action": "fill", "target": "Email", "value": "{{email}}" },
+    { "action": "fill", "target": "Password", "value": "secret" },
+    { "action": "click", "target": "Login button" },
+    { "action": "expectVisible", "target": "Welcome heading" },
+    { "action": "expectUrl", "value": "#dashboard" }
+  ]
+}
