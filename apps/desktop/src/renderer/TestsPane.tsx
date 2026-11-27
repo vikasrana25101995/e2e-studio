@@ -66,6 +66,7 @@ function TestEditor({ projectId, testId, onDone }: { projectId: string; testId: 
   const [steps, setSteps] = useState<Step[]>([emptyStep('goto')]);
   const [errors, setErrors] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(testId === null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!testId) return;
@@ -88,27 +89,50 @@ function TestEditor({ projectId, testId, onDone }: { projectId: string; testId: 
   };
 
   async function save(status: 'draft' | 'saved') {
+    if (busy) return;
     const v = validateSteps(title, steps);
     if (!v.ok) return setErrors(v.errors);
+    setBusy(true);
     try {
       await saveTest(db, { id: testId ?? undefined, projectId, title: v.test.title, steps: v.test.steps, status });
       onDone();
     } catch (e) {
       setErrors([messageOf(e)]);
+    } finally {
+      setBusy(false);
     }
   }
 
   async function remove() {
-    if (!testId || !window.confirm('Delete this test?')) return;
+    if (busy || !testId || !window.confirm('Delete this test?')) return;
+    setBusy(true);
     try {
       await deleteTest(db, testId);
       onDone();
     } catch (e) {
       setErrors([messageOf(e)]);
+    } finally {
+      setBusy(false);
     }
   }
 
-  if (!loaded) return <p className="muted">Loading…</p>;
+  const errorList = errors.length > 0 && (
+    <ul role="alert" className="error">
+      {errors.map((e, i) => (
+        <li key={i}>{e}</li>
+      ))}
+    </ul>
+  );
+
+  if (!loaded)
+    return errors.length > 0 ? (
+      <section>
+        {errorList}
+        <button onClick={onDone}>Cancel</button>
+      </section>
+    ) : (
+      <p className="muted">Loading…</p>
+    );
 
   return (
     <section>
@@ -155,18 +179,12 @@ function TestEditor({ projectId, testId, onDone }: { projectId: string; testId: 
       <div className="row">
         <button onClick={() => setSteps([...steps, emptyStep('click')])}>Add step</button>
       </div>
-      {errors.length > 0 && (
-        <ul role="alert" className="error">
-          {errors.map((e) => (
-            <li key={e}>{e}</li>
-          ))}
-        </ul>
-      )}
+      {errorList}
       <div className="row">
-        <button onClick={() => void save('draft')}>Save draft</button>
-        <button className="primary" onClick={() => void save('saved')}>Save</button>
+        <button disabled={busy} onClick={() => void save('draft')}>Save draft</button>
+        <button className="primary" disabled={busy} onClick={() => void save('saved')}>Save</button>
         <span className="spacer" />
-        {testId && <button className="danger" onClick={() => void remove()}>Delete</button>}
+        {testId && <button className="danger" disabled={busy} onClick={() => void remove()}>Delete</button>}
         <button onClick={onDone}>Cancel</button>
       </div>
     </section>

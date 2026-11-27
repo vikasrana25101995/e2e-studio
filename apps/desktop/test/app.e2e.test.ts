@@ -88,4 +88,11 @@ describe('desktop app', () => {
     expect(await row.textContent()).toContain('saved');
     expect(await row.textContent()).toContain('manual');
   });
+
+  it('reopens a saved test with its title loaded and can cancel', async () => {
+    await page.getByRole('button', { name: 'Login page loads' }).click();
+    expect(await page.getByLabel('Title').inputValue()).toBe('Login page loads');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'New test' }).waitFor();
+  });
 });
