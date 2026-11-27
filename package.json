@@ -13,7 +13,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "e2e": "tsx packages/runner/src/cli.ts",
     "test:db": "supabase test db",
-    "test:fn": "cd supabase/functions/generate-tests && deno test --allow-env"
+    "test:fn": "cd supabase/functions/generate-tests && deno test --allow-env",
+    "smoke:fn": "deno run --allow-net --allow-env supabase/functions/generate-tests/smoke.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
