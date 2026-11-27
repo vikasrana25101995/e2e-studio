@@ -1,17 +1,140 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { createProject, createTeam, listProjects, listTeams, type Project, type Team } from './data.ts';
+import { ProjectView } from './ProjectView.tsx';
 import { db } from './supabase.ts';
 
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 export function Workspace({ email }: { email: string }) {
+  const [teams, setTeams] = useState<Team[] | null>(null);
+  const [teamId, setTeamId] = useState<string | null>(null);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadTeams = () =>
+    listTeams(db)
+      .then((t) => {
+        setTeams(t);
+        setTeamId((current) => current ?? t[0]?.id ?? null);
+      })
+      .catch((e) => setError(messageOf(e)));
+
+  useEffect(() => {
+    void loadTeams();
+  }, []);
+
+  useEffect(() => {
+    setProjectId(null);
+    if (!teamId) return setProjects([]);
+    listProjects(db, teamId).then(setProjects).catch((e) => setError(messageOf(e)));
+  }, [teamId]);
+
+  const project = projects.find((p) => p.id === projectId) ?? null;
+
   return (
     <div className="app">
       <header>
         <strong>E2E Studio</strong>
+        {teams && teams.length > 1 && (
+          <select aria-label="Team" value={teamId ?? ''} onChange={(e) => setTeamId(e.target.value)}>
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>{t.name}</option>
+            ))}
+          </select>
+        )}
         <span className="spacer" />
         <span className="muted">{email}</span>
         <button onClick={() => void db.auth.signOut()}>Sign out</button>
       </header>
-      <main>
-        <p className="muted">No team yet.</p>
-      </main>
+      {error && <p role="alert" className="error">{error}</p>}
+      {teams === null ? (
+        <p className="muted">Loading…</p>
+      ) : teams.length === 0 ? (
+        <main>
+          <CreateTeam
+            onCreated={(id) => {
+              setTeamId(id);
+              void loadTeams();
+            }}
+            onError={setError}
+          />
+        </main>
+      ) : (
+        <div className="columns">
+          <nav aria-label="Projects">
+            <h2>Projects</h2>
+            <ul>
+              {projects.map((p) => (
+                <li key={p.id}>
+                  <button className={p.id === projectId ? 'active' : ''} onClick={() => setProjectId(p.id)}>{p.name}</button>
+                </li>
+              ))}
+            </ul>
+            {teamId && (
+              <NewProject
+                teamId={teamId}
+                onCreated={(p) => {
+                  setProjects((ps) => [...ps, p]);
+                  setProjectId(p.id);
+                }}
+                onError={setError}
+              />
+            )}
+          </nav>
+          <main>{project ? <ProjectView project={project} /> : <p className="muted">Select or create a project.</p>}</main>
+        </div>
+      )}
     </div>
+  );
+}
+
+function CreateTeam({ onCreated, onError }: { onCreated: (id: string) => void; onError: (m: string) => void }) {
+  const [name, setName] = useState('');
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      onCreated(await createTeam(db, name.trim()));
+    } catch (err) {
+      onError(messageOf(err));
+    }
+  }
+  return (
+    <form className="stack" onSubmit={submit}>
+      <h1>Create your first team</h1>
+      <label>
+        Team name
+        <input required value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <button type="submit" className="primary">Create team</button>
+    </form>
+  );
+}
+
+function NewProject(props: { teamId: string; onCreated: (p: Project) => void; onError: (m: string) => void }) {
+  const [name, setName] = useState('');
+  const [baseUrl, setBaseUrl] = useState('');
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      props.onCreated(await createProject(db, props.teamId, name.trim(), baseUrl.trim()));
+      setName('');
+      setBaseUrl('');
+    } catch (err) {
+      props.onError(messageOf(err));
+    }
+  }
+  return (
+    <form className="stack" onSubmit={submit}>
+      <label>
+        Project name
+        <input required value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label>
+        Base URL
+        <input required placeholder="http://localhost:3000" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
+      </label>
+      <button type="submit">Add project</button>
+    </form>
   );
 }

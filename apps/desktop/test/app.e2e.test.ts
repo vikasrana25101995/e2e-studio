@@ -47,4 +47,14 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: 'Sign in' }).click();
     await page.getByRole('button', { name: 'Sign out' }).waitFor();
   });
+
+  it('creates a team and a project', async () => {
+    await page.getByLabel('Team name').fill('Acme QA');
+    await page.getByRole('button', { name: 'Create team' }).click();
+    await page.getByLabel('Project name').fill('Web');
+    await page.getByLabel('Base URL').fill('http://localhost:3000');
+    await page.getByRole('button', { name: 'Add project' }).click();
+    await page.getByRole('heading', { name: 'Web' }).waitFor();
+    await page.getByText('http://localhost:3000/').waitFor();
+  });
 });
