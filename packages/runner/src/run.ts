@@ -29,6 +29,8 @@ export interface RunOptions {
   onStep?: (r: StepResult) => void;
 }
 
+export const withTrailingSlash = (u: string) => (u.endsWith('/') ? u : u + '/');
+
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0];
 
 async function launchBrowser(headless: boolean): Promise<Browser> {
@@ -45,7 +47,8 @@ async function launchBrowser(headless: boolean): Promise<Browser> {
 
 export async function runTest(test: TestCase, opts: RunOptions): Promise<RunResult> {
   const start = Date.now();
-  const vars: Vars = { ...opts.vars, baseUrl: opts.baseUrl };
+  const baseUrl = withTrailingSlash(opts.baseUrl);
+  const vars: Vars = { ...opts.vars, baseUrl };
   const timeoutMs = opts.timeoutMs ?? 10_000;
   const steps: StepResult[] = test.steps.map((_, index) => ({ index, status: 'skipped' }));
   const finish = (status: RunResult['status'], error?: string): RunResult => ({
@@ -65,7 +68,7 @@ export async function runTest(test: TestCase, opts: RunOptions): Promise<RunResu
     for (let i = 0; i < test.steps.length; i++) {
       const step = substituteStep(test.steps[i], vars);
       try {
-        await executeStep(page, step, { baseUrl: opts.baseUrl, timeoutMs, outDir: opts.outDir, index: i });
+        await executeStep(page, step, { baseUrl, timeoutMs, outDir: opts.outDir, index: i });
         steps[i] = { index: i, status: 'passed' };
         opts.onStep?.(steps[i]);
       } catch (e) {
