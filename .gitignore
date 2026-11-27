@@ -2,3 +2,5 @@ node_modules/
 runs/
 supabase/.temp/
 supabase/functions/.env
+apps/desktop/dist/
+apps/desktop/.env.local

@@ -1,0 +1,27 @@
+{
+  "name": "@e2e-studio/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "node scripts/build-main.mjs && vite build",
+    "dev": "node scripts/dev.mjs",
+    "start": "electron ."
+  },
+  "dependencies": {
+    "@e2e-studio/steps": "*",
+    "@supabase/supabase-js": "^2.119.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.5.0",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.65.1",
+    "vite": "^8.4.0"
+  }
+}
