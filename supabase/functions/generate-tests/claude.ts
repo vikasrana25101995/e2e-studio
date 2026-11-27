@@ -12,7 +12,8 @@ const OutputSchema = z.object({ tests: z.array(TestCaseSchema) });
 
 export function makeGenerate(client: Anthropic) {
   return async (prompt: string): Promise<GenerateResult> => {
-    const res = await client.beta.messages.parse({
+    // create (not parse): parse throws on Zod-invalid output, which would lose usage and the retry.
+    const res = await client.beta.messages.create({
       model: MODEL,
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
@@ -21,10 +22,15 @@ export function makeGenerate(client: Anthropic) {
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: prompt }],
     });
-    if (res.stop_reason === 'refusal') throw new Error('Claude declined to generate tests for this input');
-    return {
-      output: res.parsed_output ?? null,
-      usage: { inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens },
-    };
+    const usage = { inputTokens: res.usage.input_tokens, outputTokens: res.usage.output_tokens };
+    // Refusal, truncation or bad JSON: output null, handler rejects/retries; usage is always returned.
+    let output: unknown = null;
+    const block = res.stop_reason === 'refusal' ? undefined : res.content.find((b) => b.type === 'text');
+    if (block && block.type === 'text') {
+      try {
+        output = JSON.parse(block.text);
+      } catch { /* output stays null */ }
+    }
+    return { output, usage };
   };
 }
