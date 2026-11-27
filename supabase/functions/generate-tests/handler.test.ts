@@ -62,6 +62,15 @@ Deno.test('403 when the caller is not in the team', async () => {
   assertEquals((await r.json()).error.code, 'FORBIDDEN');
 });
 
+Deno.test('402 says AI is not enabled when the limit is 0', async () => {
+  const { deps } = setup({ deps: { getBudget: async () => ({ used: 0, limit: 0 }) } });
+  const r = await handleGenerate(post(goodBody), deps);
+  assertEquals(r.status, 402);
+  const err = (await r.json()).error;
+  assertEquals(err.code, 'BUDGET_EXCEEDED');
+  assertEquals(err.message, 'AI is not enabled for this team');
+});
+
 Deno.test('402 at the budget limit, without calling Claude', async () => {
   const { deps, calls } = setup({ deps: { getBudget: async () => ({ used: 1000, limit: 1000 }) } });
   const r = await handleGenerate(post(goodBody), deps);
@@ -131,6 +140,19 @@ Deno.test('200 with tests even when usage recording always throws', async () => 
   const body = await r.json();
   assertEquals(body.tests.length, 2);
   assertEquals(body.rejected, []);
+});
+
+Deno.test('retry-path recordUsage failure still returns the result', async () => {
+  let n = 0;
+  const { deps } = setup({
+    outputs: [{ tests: [valid('A'), invalid] }, { tests: [valid('A'), valid('B')] }],
+    deps: { recordUsage: async () => { if (++n === 2) throw new Error('insert failed'); } },
+  });
+  const r = await handleGenerate(post(goodBody), deps);
+  assertEquals(r.status, 200);
+  const body = await r.json();
+  assertEquals(body.tests.length, 2);
+  assertEquals(n, 2);
 });
 
 Deno.test('non-object output is fully rejected', async () => {

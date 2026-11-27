@@ -63,6 +63,7 @@ async function handle(req: Request, deps: Deps): Promise<Response> {
 
   const budget = await deps.getBudget(token, teamId);
   if (!budget) return fail(403, 'FORBIDDEN', 'You are not a member of this team');
+  if (budget.limit === 0) return fail(402, 'BUDGET_EXCEEDED', 'AI is not enabled for this team');
   if (budget.used >= budget.limit) {
     return fail(402, 'BUDGET_EXCEEDED', `Monthly AI token limit reached (${budget.used}/${budget.limit})`);
   }

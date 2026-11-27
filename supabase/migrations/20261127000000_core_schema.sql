@@ -171,6 +171,24 @@ end $$;
 revoke execute on function public.create_team(text) from public, anon;
 grant execute on function public.create_team(text) to authenticated;
 
+-- Owners add teammates by email (clients cannot read auth.users).
+create function public.add_team_member(p_team uuid, p_email text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_user uuid;
+begin
+  if not public.is_team_owner(p_team) then
+    raise exception 'only team owners can add members' using errcode = '42501';
+  end if;
+  select id into v_user from auth.users where lower(email) = lower(p_email);
+  if v_user is null then
+    raise exception 'no user with that email' using errcode = 'P0002';
+  end if;
+  insert into public.team_members (team_id, user_id, role) values (p_team, v_user, 'member')
+  on conflict do nothing;
+end $$;
+revoke execute on function public.add_team_member(uuid, text) from public, anon;
+grant execute on function public.add_team_member(uuid, text) to authenticated;
+
 -- Security invoker: RLS hides teams the caller is not in, so non-members get zero rows.
 create function public.ai_budget(p_team uuid) returns table (used bigint, monthly_limit bigint)
 language sql stable security invoker set search_path = '' as $$
@@ -185,7 +203,8 @@ $$;
 alter publication supabase_realtime add table public.runs, public.run_steps;
 
 -- ============ Storage: <team_id>/<run_id>/<step>.png ============
-insert into storage.buckets (id, name, public) values ('screenshots', 'screenshots', false)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('screenshots', 'screenshots', false, 5242880, '{image/png}')
 on conflict (id) do nothing;
 
 create policy screenshots_team on storage.objects for all to authenticated
