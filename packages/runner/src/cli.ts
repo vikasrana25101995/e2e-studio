@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { TestCaseSchema, describeStep, type Vars } from '@e2e-studio/steps';
-import { runTest } from './run';
+import { runTest } from './run.ts';
 
 const USAGE = 'Usage: e2e <test.json> [--base-url URL] [--headed] [--var k=v ...] [--out dir]';
 

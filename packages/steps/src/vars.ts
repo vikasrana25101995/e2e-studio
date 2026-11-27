@@ -1,4 +1,4 @@
-import type { Step } from './schema';
+import type { Step } from './schema.ts';
 
 export type Vars = Record<string, string>;
 

@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, type Browser } from 'playwright';
 import { findMissingVars, substituteStep, type TestCase, type Vars } from '@e2e-studio/steps';
-import { executeStep } from './execute';
+import { executeStep } from './execute.ts';
 
 export type StepStatus = 'passed' | 'failed' | 'skipped';
 

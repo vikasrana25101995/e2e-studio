@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import type { Page } from 'playwright';
 import type { Step } from '@e2e-studio/steps';
-import { findLocator, resolveTarget } from './target';
+import { findLocator, resolveTarget } from './target.ts';
 
 export interface StepContext {
   baseUrl: string;

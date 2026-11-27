@@ -1,5 +1,5 @@
-import type { Step } from './schema';
-import { ROLE_TO_WORD } from './roles';
+import type { Step } from './schema.ts';
+import { ROLE_TO_WORD } from './roles.ts';
 
 // ponytail: regex line parser for codegen's JavaScript target; swap for a TS AST parse if warnings get common.
 const Q = String.raw`'((?:[^'\\]|\\.)*)'`;

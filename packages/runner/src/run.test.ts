@@ -4,7 +4,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestCase } from '@e2e-studio/steps';
-import { runTest, type StepResult } from './run';
+import { runTest, type StepResult } from './run.ts';
 
 const baseUrl = new URL('../test/fixtures/', import.meta.url).href;
 let outDir: string;

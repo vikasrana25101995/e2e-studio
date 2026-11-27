@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseCodegen } from './codegen';
+import { parseCodegen } from './codegen.ts';
 
 const SAMPLE = `const { chromium } = require('playwright');
 

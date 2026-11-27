@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { candidates, describeCandidate } from './target';
+import { candidates, describeCandidate } from './target.ts';
 
 describe('candidates', () => {
   it('tries role first when the last word is a role word', () => {

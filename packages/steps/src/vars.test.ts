@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { substitute, findMissingVars, substituteStep } from './vars';
+import { substitute, findMissingVars, substituteStep } from './vars.ts';
 
 describe('vars', () => {
   it('substitute replaces known vars, keeps unknown ones', () => {

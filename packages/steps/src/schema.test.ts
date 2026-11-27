@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { StepSchema, TestCaseSchema, describeStep } from './schema';
+import { StepSchema, TestCaseSchema, describeStep } from './schema.ts';
 
 describe('StepSchema', () => {
   it('accepts every action', () => {
