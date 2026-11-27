@@ -1,2 +1,4 @@
 node_modules/
 runs/
+supabase/.temp/
+supabase/functions/.env

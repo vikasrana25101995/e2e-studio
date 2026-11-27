@@ -11,7 +11,8 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "e2e": "tsx packages/runner/src/cli.ts"
+    "e2e": "tsx packages/runner/src/cli.ts",
+    "test:db": "supabase test db"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
