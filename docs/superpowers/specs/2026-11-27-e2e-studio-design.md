@@ -66,7 +66,7 @@ supabase/              migrations (tables + RLS), functions/generate-tests, test
 | `runs` | id, test_id, status (`queued` \| `running` \| `passed` \| `failed`), error, started_by, started_at, heartbeat_at, duration_ms |
 | `run_steps` | run_id, index, status (`passed` \| `failed` \| `skipped`), error, screenshot_path |
 | `ai_usage` | id, team_id, user_id, input_tokens, output_tokens, at |
-| `team_settings` | team_id, monthly_token_limit |
+| `teams.monthly_token_limit` | column on `teams`, admin-only (users cannot update it), default 0 = AI not enabled; raised via SQL / service role |
 
 - RLS on every table: a row is visible/writable only to members of its team (via `team_members`).
 - Monthly usage = `SUM(input_tokens + output_tokens)` from `ai_usage` for the current calendar month; no separate counter.
@@ -114,13 +114,13 @@ Input ─► context builder (local) ─► generate-tests ─► Claude ─► 
 
 Edge Function `generate-tests`:
 1. Verify JWT, resolve team.
-2. Budget check against `team_settings.monthly_token_limit`; over limit → `BUDGET_EXCEEDED`.
-3. Call Claude with a tool whose input schema is `{ tests: { title, steps: Step[] }[] }` (3–8 cases: happy path + edge cases).
-4. Validate with Zod; on failure retry once with the validation error appended; still invalid → return valid tests plus a list of rejected ones.
-5. Insert `ai_usage` with tokens reported by Anthropic (also for failed/retried calls).
+2. Budget check against `teams.monthly_token_limit` (read through the `ai_budget` rpc; a limit of 0 means AI is not enabled for the team); over limit → `BUDGET_EXCEEDED`.
+3. Call Claude with structured outputs (`output_config.format`, JSON schema) for `{ tests: { title, steps: Step[] }[] }` (3–8 cases: happy path + edge cases).
+4. Validate with Zod; on failure retry once with the validation error appended; still invalid → return valid tests plus a list of rejected ones. A refusal, truncation or non-JSON reply counts as invalid output (no tests, retried once) and never throws.
+5. Insert `ai_usage` with tokens reported by Anthropic (also for failed/retried calls). The function writes it with the service role; users have no write policy. Recording is best-effort and never discards a paid result.
 6. Anthropic errors (auth, 429, credits, network) → `AI_UNAVAILABLE`.
 
-Steps 2 and 5 run through a Postgres function (`rpc`). Concurrent requests may exceed the limit by at most one request; accepted.
+Step 2 reads the budget through the `ai_budget` rpc (security invoker, so non-members get no row → `FORBIDDEN`); step 5 is a service-role insert. Team owners add teammates with the `add_team_member(team, email)` rpc, since clients cannot read `auth.users`. Concurrent requests may exceed the limit by at most one request; accepted.
 
 Results are saved as `status = draft`. Nothing AI-generated is saved as `saved` without user review. Drafts support "Try run".
 

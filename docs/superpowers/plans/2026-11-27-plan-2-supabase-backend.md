@@ -47,7 +47,7 @@
 - Screenshots go in the private bucket `screenshots` at the path `<team_id>/<run_id>/<step_index>.png`.
 
 **Deliberate deviations from the spec (rulings):**
-1. `team_settings` is folded into `teams.monthly_token_limit`, with a default of 1 000 000. That makes one less table and one less join. The spec's only setting is this one number.
+1. `team_settings` is folded into `teams.monthly_token_limit`, with a default of 1 000 000 (*later ruling: the default is 0 and the column is admin-only; see the follow-ups doc*). That makes one less table and one less join. The spec's only setting is this one number.
 2. `verify_jwt = false` is set for `generate-tests`. The function verifies the user itself (`auth.getUser`). This lets it return the spec's own `UNAUTHORIZED` body and answer CORS preflight.
 3. Deploying to a hosted project is out of scope. This plan proves everything on the local stack, and the first deploy happens in Plan 3.
 
@@ -155,7 +155,7 @@ select throws_ok(
 
 select results_eq(
   $$ select used, monthly_limit from public.ai_budget(current_setting('t.team_a')::uuid) $$,
-  $$ values (0::bigint, 1000000::bigint) $$,
+  $$ values (0::bigint, 1000000::bigint) $$, -- later ruling: default is now 0
   'A sees an empty budget with the default limit');
 
 select lives_ok(
@@ -212,7 +212,7 @@ Expected: FAIL. For example: function `public.create_team` does not exist.
 create table public.teams (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(name) > 0),
-  monthly_token_limit bigint not null default 1000000 check (monthly_token_limit >= 0),
+  monthly_token_limit bigint not null default 1000000 check (monthly_token_limit >= 0), -- later ruling: default 0, admin-only
   created_at timestamptz not null default now()
 );
 
@@ -977,6 +977,7 @@ const team = await call('/rest/v1/rpc/create_team', { method: 'POST', headers: h
 const teamId: string = team.body;
 check(typeof teamId === 'string', 'create_team returns the team id', team);
 
+// Later ruling: owners can no longer PATCH monthly_token_limit; the shipped smoke test asserts the PATCH is rejected.
 const patch = await call(`/rest/v1/teams?id=eq.${teamId}`, {
   method: 'PATCH',
   headers: { ...headers(token), prefer: 'return=minimal' },
