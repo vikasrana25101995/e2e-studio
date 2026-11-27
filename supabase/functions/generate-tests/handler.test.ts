@@ -112,8 +112,25 @@ Deno.test('503 AI_UNAVAILABLE when Claude fails; no usage recorded', async () =>
   const { deps, calls } = setup({ outputs: [new Error('rate limited')] });
   const r = await handleGenerate(post(goodBody), deps);
   assertEquals(r.status, 503);
-  assertEquals((await r.json()).error.code, 'AI_UNAVAILABLE');
+  const err = (await r.json()).error;
+  assertEquals(err.code, 'AI_UNAVAILABLE');
+  assertEquals(err.message, 'AI service unavailable');
   assertEquals(calls.usage.length, 0);
+});
+
+Deno.test('200 with tests even when usage recording always throws', async () => {
+  const { deps } = setup({
+    deps: {
+      recordUsage: async () => {
+        throw new Error('ai_usage insert failed');
+      },
+    },
+  });
+  const r = await handleGenerate(post(goodBody), deps);
+  assertEquals(r.status, 200);
+  const body = await r.json();
+  assertEquals(body.tests.length, 2);
+  assertEquals(body.rejected, []);
 });
 
 Deno.test('non-object output is fully rejected', async () => {

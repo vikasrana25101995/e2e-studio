@@ -26,7 +26,6 @@ const RequestSchema = z.object({ teamId: z.uuid(), input: InputSchema });
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'content-type': 'application/json' } });
 const fail = (status: number, code: string, message: string) => json(status, { error: { code, message } });
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function splitTests(output: unknown): { tests: TestCase[]; rejected: Rejected[] } {
   const shape = z.object({ tests: z.array(z.unknown()) }).safeParse(output);
@@ -68,20 +67,26 @@ async function handle(req: Request, deps: Deps): Promise<Response> {
     return fail(402, 'BUDGET_EXCEEDED', `Monthly AI token limit reached (${budget.used}/${budget.limit})`);
   }
 
+  // Usage recording is best-effort: a failed insert must not discard a paid result.
+  const record = (usage: Usage) =>
+    deps.recordUsage(teamId, userId, usage).catch((e) =>
+      console.error('ai_usage insert failed', { teamId, userId, ...usage }, e));
+
   const prompt = buildPrompt(input);
   let first: GenerateResult;
   try {
     first = await deps.generate(prompt);
   } catch (e) {
-    return fail(503, 'AI_UNAVAILABLE', messageOf(e));
+    console.error('generate-tests AI call failed', e);
+    return fail(503, 'AI_UNAVAILABLE', 'AI service unavailable');
   }
-  await deps.recordUsage(teamId, userId, first.usage);
+  await record(first.usage);
   let result = splitTests(first.output);
 
   if (result.rejected.length > 0) {
     const second = await deps.generate(retryPrompt(prompt, result.rejected)).catch(() => null);
     if (second) {
-      await deps.recordUsage(teamId, userId, second.usage);
+      await record(second.usage);
       result = splitTests(second.output);
     }
   }
