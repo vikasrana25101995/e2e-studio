@@ -40,6 +40,15 @@ create table public.tests (
   updated_at timestamptz not null default now()
 );
 
+create function public.touch_updated_at() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  new.updated_at = clock_timestamp();
+  return new;
+end $$;
+create trigger tests_touch_updated_at before update on public.tests
+  for each row execute function public.touch_updated_at();
+
 create table public.runs (
   id uuid primary key default gen_random_uuid(),
   test_id uuid not null references public.tests(id) on delete cascade,

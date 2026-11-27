@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(28);
 
 insert into auth.users (id, email) values
   ('11111111-1111-4111-8111-111111111111', 'a@example.com'),
@@ -45,6 +45,11 @@ select results_eq(
 select lives_ok(
   $$ insert into storage.objects (bucket_id, name) values ('screenshots', current_setting('t.team_a') || '/run/0.png') $$,
   'A can upload a screenshot under their team folder');
+
+select ok(set_config('t.updated_before', (select updated_at::text from public.tests), true) is not null, 'noted updated_at');
+update public.tests set title = 'Login v2';
+select ok((select updated_at > current_setting('t.updated_before')::timestamptz from public.tests), 'update bumps tests.updated_at');
+update public.tests set title = 'Login';
 
 select throws_ok(
   $$ update public.teams set monthly_token_limit = 999 $$,
