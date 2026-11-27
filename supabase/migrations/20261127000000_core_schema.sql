@@ -2,7 +2,7 @@
 create table public.teams (
   id uuid primary key default gen_random_uuid(),
   name text not null check (length(name) > 0),
-  monthly_token_limit bigint not null default 1000000 check (monthly_token_limit >= 0),
+  monthly_token_limit bigint not null default 0 check (monthly_token_limit >= 0),
   created_at timestamptz not null default now()
 );
 
@@ -97,6 +97,13 @@ language sql stable security definer set search_path = '' as $$
   select public.test_team(r.test_id) from public.runs r where r.id = p_run
 $$;
 
+revoke execute on function public.is_team_member(uuid), public.is_team_owner(uuid), public.project_team(uuid),
+  public.test_team(uuid), public.run_team(uuid) from public, anon;
+grant execute on function public.is_team_member(uuid), public.is_team_owner(uuid), public.project_team(uuid),
+  public.test_team(uuid), public.run_team(uuid) to authenticated;
+
+revoke truncate on all tables in schema public from anon, authenticated;
+
 -- ============ RLS ============
 alter table public.teams enable row level security;
 alter table public.team_members enable row level security;
@@ -111,6 +118,9 @@ create policy teams_select on public.teams for select to authenticated
   using (public.is_team_member(id));
 create policy teams_update on public.teams for update to authenticated
   using (public.is_team_owner(id)) with check (public.is_team_owner(id));
+-- Users may rename only; monthly_token_limit is admin-only (service role / SQL).
+revoke update on public.teams from authenticated;
+grant update (name) on public.teams to authenticated;
 
 create policy members_select on public.team_members for select to authenticated
   using (public.is_team_member(team_id));
@@ -156,7 +166,7 @@ grant execute on function public.create_team(text) to authenticated;
 create function public.ai_budget(p_team uuid) returns table (used bigint, monthly_limit bigint)
 language sql stable security invoker set search_path = '' as $$
   select coalesce((select sum(u.input_tokens + u.output_tokens) from public.ai_usage u
-                   where u.team_id = t.id and u.at >= date_trunc('month', now())), 0)::bigint,
+                   where u.team_id = t.id and u.at >= date_trunc('month', now(), 'UTC')), 0)::bigint,
          t.monthly_token_limit
   from public.teams t
   where t.id = p_team
@@ -169,7 +179,10 @@ alter publication supabase_realtime add table public.runs, public.run_steps;
 insert into storage.buckets (id, name, public) values ('screenshots', 'screenshots', false)
 on conflict (id) do nothing;
 
--- ponytail: a non-uuid first folder makes the cast raise, which denies by error; fine for app-written paths.
 create policy screenshots_team on storage.objects for all to authenticated
-  using (bucket_id = 'screenshots' and public.is_team_member(((storage.foldername(name))[1])::uuid))
-  with check (bucket_id = 'screenshots' and public.is_team_member(((storage.foldername(name))[1])::uuid));
+  using (bucket_id = 'screenshots'
+    and (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    and public.is_team_member(((storage.foldername(name))[1])::uuid))
+  with check (bucket_id = 'screenshots'
+    and (storage.foldername(name))[1] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    and public.is_team_member(((storage.foldername(name))[1])::uuid));

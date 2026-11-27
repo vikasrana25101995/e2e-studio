@@ -1,10 +1,11 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(20);
+select plan(26);
 
 insert into auth.users (id, email) values
   ('11111111-1111-4111-8111-111111111111', 'a@example.com'),
-  ('22222222-2222-4222-8222-222222222222', 'b@example.com');
+  ('22222222-2222-4222-8222-222222222222', 'b@example.com'),
+  ('33333333-3333-4333-8333-333333333333', 'c@example.com');
 
 -- ---------- User A ----------
 set local role authenticated;
@@ -38,12 +39,16 @@ select throws_ok(
 
 select results_eq(
   $$ select used, monthly_limit from public.ai_budget(current_setting('t.team_a')::uuid) $$,
-  $$ values (0::bigint, 1000000::bigint) $$,
+  $$ values (0::bigint, 0::bigint) $$,
   'A sees an empty budget with the default limit');
 
 select lives_ok(
   $$ insert into storage.objects (bucket_id, name) values ('screenshots', current_setting('t.team_a') || '/run/0.png') $$,
   'A can upload a screenshot under their team folder');
+
+select throws_ok(
+  $$ update public.teams set monthly_token_limit = 999 $$,
+  '42501', null, 'owner cannot raise monthly_token_limit');
 
 -- ---------- User B (not in team A) ----------
 set local request.jwt.claims to '{"sub":"22222222-2222-4222-8222-222222222222","role":"authenticated"}';
@@ -58,6 +63,22 @@ select throws_ok(
   $$ insert into public.projects (team_id, name, base_url) values (current_setting('t.team_a')::uuid, 'X', 'http://x/') $$,
   '42501', null, 'B cannot add a project to team A');
 
+select throws_ok(
+  $$ insert into public.team_members (team_id, user_id, role) values (current_setting('t.team_a')::uuid, '22222222-2222-4222-8222-222222222222', 'owner') $$,
+  '42501', null, 'B cannot add themselves to team A');
+
+select throws_ok(
+  $$ insert into public.project_variables (project_id, key, value) values (current_setting('t.project_a')::uuid, 'K', 'v') $$,
+  '42501', null, 'B cannot add variables to A''s project');
+
+select throws_ok(
+  $$ insert into public.runs (test_id) values (current_setting('t.test_a')::uuid) $$,
+  '42501', null, 'B cannot start a run on A''s test');
+
+select throws_ok(
+  $$ insert into storage.objects (bucket_id, name) values ('screenshots', current_setting('t.team_a') || '/run/evil.png') $$,
+  '42501', null, 'B cannot upload into team A''s screenshots folder');
+
 select is_empty(
   $$ select * from public.ai_budget(current_setting('t.team_a')::uuid) $$,
   'B gets no budget row for team A');
@@ -68,6 +89,18 @@ select lives_ok($$ update public.tests set title = 'hacked' $$, 'B update runs b
 reset role;
 insert into public.ai_usage (team_id, user_id, input_tokens, output_tokens)
 values (current_setting('t.team_a')::uuid, '11111111-1111-4111-8111-111111111111', 10, 20);
+
+-- ---------- User C: plain member cannot self-promote ----------
+insert into public.team_members (team_id, user_id, role)
+values (current_setting('t.team_a')::uuid, '33333333-3333-4333-8333-333333333333', 'member');
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated"}';
+
+update public.team_members set role = 'owner' where user_id = auth.uid();
+select is((select role from public.team_members where user_id = auth.uid()), 'member', 'member cannot promote themselves');
+
+reset role;
 
 -- ---------- Back to A ----------
 set local role authenticated;
