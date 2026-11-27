@@ -22,7 +22,11 @@ export function VariablesPanel({ projectId }: { projectId: string }) {
     void reload();
   }, [projectId]);
 
-  const act = (p: Promise<unknown>) => p.then(reload).catch((e) => setError(messageOf(e)));
+  const act = (p: Promise<unknown>) =>
+    p.then(reload).catch((e) => {
+      setError(messageOf(e));
+      throw e;
+    });
 
   return (
     <section>
@@ -36,7 +40,7 @@ export function VariablesPanel({ projectId }: { projectId: string }) {
               <td><code>{v.key}</code></td>
               <td>{v.value}</td>
               <td>
-                <button aria-label={`Delete variable ${v.key}`} onClick={() => void act(deleteVariable(db, projectId, v.key))}>✕</button>
+                <button aria-label={`Delete variable ${v.key}`} onClick={() => void act(deleteVariable(db, projectId, v.key)).catch(() => {})}>✕</button>
               </td>
             </tr>
           ))}
@@ -50,7 +54,7 @@ export function VariablesPanel({ projectId }: { projectId: string }) {
         {secretNames.map((k) => (
           <li key={k} className="row">
             <code>{k}</code>
-            <button aria-label={`Delete secret ${k}`} onClick={() => void act(window.e2e.secrets.remove(projectId, k))}>✕</button>
+            <button aria-label={`Delete secret ${k}`} onClick={() => void act(window.e2e.secrets.remove(projectId, k)).catch(() => {})}>✕</button>
           </li>
         ))}
       </ul>
@@ -64,9 +68,13 @@ function AddForm({ kind, onAdd }: { kind: 'Variable' | 'Secret'; onAdd: (key: st
   const [value, setValue] = useState('');
   async function submit(e: FormEvent) {
     e.preventDefault();
-    await onAdd(key.trim(), value);
-    setKey('');
-    setValue('');
+    try {
+      await onAdd(key.trim(), value);
+      setKey('');
+      setValue('');
+    } catch {
+      // error already shown by the panel; keep the inputs so the user can fix them
+    }
   }
   return (
     <form className="row" onSubmit={submit}>

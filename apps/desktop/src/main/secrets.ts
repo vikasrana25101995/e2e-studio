@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 export interface Cipher {
@@ -12,23 +12,33 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NAME = /^[A-Za-z0-9_.-]+$/;
 
 export function createSecretStore(file: string, cipher: Cipher) {
+  const unreadable = (why: string) => new Error(`Secrets file ${file} is unreadable: ${why}`);
+  const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
   const load = (): Stored => {
+    let parsed: unknown;
     try {
-      return JSON.parse(readFileSync(file, 'utf8')) as Stored;
+      parsed = JSON.parse(readFileSync(file, 'utf8'));
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
-      throw e;
+      throw unreadable(e instanceof Error ? e.message : String(e));
     }
+    if (!isObj(parsed) || !Object.values(parsed).every((p) => isObj(p) && Object.values(p).every((v) => typeof v === 'string'))) {
+      throw unreadable('unexpected format');
+    }
+    return parsed as Stored;
   };
   const save = (s: Stored) => {
     mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(s), { mode: 0o600 });
+    const tmp = `${file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(s), { mode: 0o600 });
+    chmodSync(tmp, 0o600);
+    renameSync(tmp, file);
   };
   const checkProject = (projectId: unknown) => {
     if (typeof projectId !== 'string' || !UUID.test(projectId)) throw new Error('Invalid project id');
   };
   const checkName = (key: unknown) => {
-    if (typeof key !== 'string' || !NAME.test(key)) throw new Error(`Invalid secret name "${String(key)}"`);
+    if (typeof key !== 'string' || key.length > 128 || !NAME.test(key) || ['__proto__', 'constructor', 'prototype'].includes(key)) throw new Error(`Invalid secret name "${String(key)}"`);
   };
 
   return {
@@ -44,7 +54,7 @@ export function createSecretStore(file: string, cipher: Cipher) {
     set(projectId: string, key: string, value: string): void {
       checkProject(projectId);
       checkName(key);
-      if (typeof value !== 'string') throw new Error('Secret value must be a string');
+      if (typeof value !== 'string' || value.length > 65536) throw new Error('Secret value must be a string of at most 64 KiB');
       const s = load();
       (s[projectId] ??= {})[key] = cipher.encrypt(value).toString('base64');
       save(s);

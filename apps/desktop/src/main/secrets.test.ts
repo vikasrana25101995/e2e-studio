@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -43,7 +43,29 @@ describe('secret store', () => {
     const store = createSecretStore(fileIn(), cipher);
     expect(() => store.set(P1, 'has space', 'v')).toThrow();
     expect(() => store.set('__proto__', 'k', 'v')).toThrow();
+    expect(() => store.set(P1, '__proto__', 'v')).toThrow();
+    expect(() => store.set(P1, 'constructor', 'v')).toThrow();
+    expect(() => store.set(P1, 'a'.repeat(129), 'v')).toThrow();
+    expect(() => store.set(P1, 'k', 'x'.repeat(65537))).toThrow();
     expect(() => store.set(P1, 'k', 42 as unknown as string)).toThrow();
     expect(({} as Record<string, unknown>).k).toBeUndefined();
+  });
+
+  it('forces 0600 on a pre-existing wider file', () => {
+    const file = fileIn();
+    writeFileSync(file, '{}', { mode: 0o644 });
+    chmodSync(file, 0o644);
+    createSecretStore(file, cipher).set(P1, 'k', 'v');
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it('gives clear errors for corrupt or wrong-shape files without touching them', () => {
+    const file = fileIn();
+    writeFileSync(file, '{not json');
+    const store = createSecretStore(file, cipher);
+    expect(() => store.set(P1, 'k', 'v')).toThrow('is unreadable');
+    expect(readFileSync(file, 'utf8')).toBe('{not json');
+    writeFileSync(file, JSON.stringify({ [P1]: 'str' }));
+    expect(() => store.list(P1)).toThrow('unexpected format');
   });
 });

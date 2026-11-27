@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,9 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const appDir = fileURLToPath(new URL('..', import.meta.url));
 let app: ElectronApplication;
 let page: Page;
+let userData: string;
 
 beforeAll(async () => {
-  const userData = await mkdtemp(join(tmpdir(), 'e2e-studio-'));
+  userData = await mkdtemp(join(tmpdir(), 'e2e-studio-'));
   const { E2E_RENDERER_URL: _ignored, ...env } = process.env;
   app = await electron.launch({ args: [appDir], env: { ...env, E2E_USER_DATA: userData } as Record<string, string> });
   page = await app.firstWindow();
@@ -108,6 +110,8 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: 'Add secret' }).click();
     await page.getByRole('button', { name: 'Delete secret password' }).waitFor();
     expect(await page.content()).not.toContain('hunter2-secret');
+    expect(await page.evaluate(() => Object.keys((window as any).e2e.secrets).sort())).toEqual(['list', 'remove', 'set']);
+    expect(readFileSync(join(userData, 'secrets.json'), 'utf8')).not.toContain('hunter2-secret');
 
     await page.getByRole('button', { name: 'Delete secret password' }).click();
     await page.getByRole('button', { name: 'Delete secret password' }).waitFor({ state: 'detached' });
