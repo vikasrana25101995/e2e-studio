@@ -96,7 +96,7 @@ export function Workspace({ email }: { email: string }) {
               />
             )}
           </nav>
-          <main>{project ? <ProjectView project={project} /> : <p className="muted">Select or create a project.</p>}</main>
+          <main>{project ? <ProjectView key={project.id} project={project} /> : <p className="muted">Select or create a project.</p>}</main>
         </div>
       )}
     </div>

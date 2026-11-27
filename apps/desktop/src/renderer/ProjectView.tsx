@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { Project } from './data.ts';
 import { TestsPane } from './TestsPane.tsx';
 import { VariablesPanel } from './VariablesPanel.tsx';
 
 export function ProjectView({ project }: { project: Project }) {
   const [tab, setTab] = useState<'tests' | 'variables'>('tests');
-  useEffect(() => setTab('tests'), [project.id]);
 
   return (
     <>

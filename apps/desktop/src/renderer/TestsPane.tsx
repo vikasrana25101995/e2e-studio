@@ -14,7 +14,6 @@ export function TestsPane({ project }: { project: Project }) {
   const reload = () => listTests(db, project.id).then(setTests).catch((e) => setError(messageOf(e)));
 
   useEffect(() => {
-    setEditing(null);
     void reload();
   }, [project.id]);
 

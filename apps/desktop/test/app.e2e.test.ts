@@ -117,4 +117,22 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: 'Delete secret password' }).waitFor({ state: 'detached' });
     await page.getByRole('tab', { name: 'Tests' }).click();
   });
+
+  it('remounts the project view on switch so no tab or variables carry over', async () => {
+    await page.getByRole('tab', { name: 'Variables' }).click();
+    await page.getByLabel('Variable name').fill('onlyweb');
+    await page.getByLabel('Variable value').fill('1');
+    await page.getByRole('button', { name: 'Add variable' }).click();
+    await page.getByRole('cell', { name: 'onlyweb', exact: true }).waitFor();
+
+    await page.getByRole('button', { name: 'API', exact: true }).click();
+    await page.getByRole('heading', { name: 'API' }).waitFor();
+    expect(await page.getByRole('tab', { name: 'Tests' }).getAttribute('aria-selected')).toBe('true');
+    await page.getByRole('tab', { name: 'Variables' }).click();
+    await page.getByLabel('Variable name').waitFor();
+    expect(await page.getByText('onlyweb').count()).toBe(0);
+
+    await page.getByRole('button', { name: 'Web', exact: true }).click();
+    await page.getByRole('heading', { name: 'Web' }).waitFor();
+  });
 });
