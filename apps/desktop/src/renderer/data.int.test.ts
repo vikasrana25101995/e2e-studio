@@ -5,11 +5,14 @@ import {
   createProject,
   createTeam,
   deleteTest,
+  deleteVariable,
   getTest,
   listProjects,
   listTeams,
   listTests,
+  listVariables,
   saveTest,
+  setVariable,
 } from './data.ts';
 
 async function newUser() {
@@ -97,5 +100,29 @@ describe('test cases', () => {
     const id = await saveTest(db, { projectId, title: 'X', steps: [{ action: 'goto', url: 'x' }], status: 'draft' });
     await deleteTest(db, id);
     expect(await listTests(db, projectId)).toEqual([]);
+  });
+});
+
+describe('project variables', () => {
+  it('sets, upserts, lists and deletes', async () => {
+    const { db } = await newUser();
+    const teamId = await createTeam(db, 'T');
+    const { id: projectId } = await createProject(db, teamId, 'Web', 'http://localhost:3000/');
+    await setVariable(db, projectId, 'email', 'a@b.com');
+    await setVariable(db, projectId, 'email', 'c@d.com');
+    await setVariable(db, projectId, 'base.path', '/app');
+    expect(await listVariables(db, projectId)).toEqual([
+      { key: 'base.path', value: '/app' },
+      { key: 'email', value: 'c@d.com' },
+    ]);
+    await deleteVariable(db, projectId, 'email');
+    expect((await listVariables(db, projectId)).map((v) => v.key)).toEqual(['base.path']);
+  });
+
+  it('rejects names the {{var}} syntax cannot use', async () => {
+    const { db } = await newUser();
+    const teamId = await createTeam(db, 'T');
+    const { id: projectId } = await createProject(db, teamId, 'Web', 'http://localhost:3000/');
+    await expect(setVariable(db, projectId, 'has space', 'x')).rejects.toThrow();
   });
 });

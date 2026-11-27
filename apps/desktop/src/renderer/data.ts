@@ -71,3 +71,16 @@ export async function saveTest(db: SupabaseClient, input: SaveTestInput): Promis
 export async function deleteTest(db: SupabaseClient, id: string): Promise<void> {
   await q(db.from('tests').delete().eq('id', id));
 }
+
+export interface Variable { key: string; value: string }
+
+export const listVariables = (db: SupabaseClient, projectId: string) =>
+  q<Variable[]>(db.from('project_variables').select('key, value').eq('project_id', projectId).order('key'));
+
+export async function setVariable(db: SupabaseClient, projectId: string, key: string, value: string): Promise<void> {
+  await q(db.from('project_variables').upsert({ project_id: projectId, key, value }));
+}
+
+export async function deleteVariable(db: SupabaseClient, projectId: string, key: string): Promise<void> {
+  await q(db.from('project_variables').delete().eq('project_id', projectId).eq('key', key));
+}

@@ -95,4 +95,22 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('button', { name: 'New test' }).waitFor();
   });
+
+  it('manages shared variables and local secrets without exposing secret values', async () => {
+    await page.getByRole('tab', { name: 'Variables' }).click();
+    await page.getByLabel('Variable name').fill('email');
+    await page.getByLabel('Variable value').fill('qa@example.com');
+    await page.getByRole('button', { name: 'Add variable' }).click();
+    await page.getByRole('cell', { name: 'qa@example.com' }).waitFor();
+
+    await page.getByLabel('Secret name').fill('password');
+    await page.getByLabel('Secret value').fill('hunter2-secret');
+    await page.getByRole('button', { name: 'Add secret' }).click();
+    await page.getByRole('button', { name: 'Delete secret password' }).waitFor();
+    expect(await page.content()).not.toContain('hunter2-secret');
+
+    await page.getByRole('button', { name: 'Delete secret password' }).click();
+    await page.getByRole('button', { name: 'Delete secret password' }).waitFor({ state: 'detached' });
+    await page.getByRole('tab', { name: 'Tests' }).click();
+  });
 });
