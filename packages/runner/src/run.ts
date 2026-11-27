@@ -1,0 +1,83 @@
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { chromium, type Browser } from 'playwright';
+import { findMissingVars, substituteStep, type TestCase, type Vars } from '@e2e-studio/steps';
+import { executeStep } from './execute';
+
+export type StepStatus = 'passed' | 'failed' | 'skipped';
+
+export interface StepResult {
+  index: number;
+  status: StepStatus;
+  error?: string;
+  screenshotPath?: string;
+}
+
+export interface RunResult {
+  status: 'passed' | 'failed';
+  error?: string;
+  steps: StepResult[];
+  durationMs: number;
+}
+
+export interface RunOptions {
+  baseUrl: string;
+  vars?: Vars;
+  headless?: boolean;
+  timeoutMs?: number;
+  outDir: string;
+  onStep?: (r: StepResult) => void;
+}
+
+const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0];
+
+async function launchBrowser(headless: boolean): Promise<Browser> {
+  const channel = process.env.E2E_BROWSER_CHANNEL;
+  if (channel) return chromium.launch({ headless, channel });
+  try {
+    return await chromium.launch({ headless });
+  } catch (e) {
+    // Bundled Chromium missing/unsupported (e.g. macOS 13): fall back to installed Google Chrome.
+    if (!/Executable doesn't exist|does not support/i.test(String(e))) throw e;
+    return chromium.launch({ headless, channel: 'chrome' });
+  }
+}
+
+export async function runTest(test: TestCase, opts: RunOptions): Promise<RunResult> {
+  const start = Date.now();
+  const vars: Vars = { ...opts.vars, baseUrl: opts.baseUrl };
+  const timeoutMs = opts.timeoutMs ?? 10_000;
+  const steps: StepResult[] = test.steps.map((_, index) => ({ index, status: 'skipped' }));
+  const finish = (status: RunResult['status'], error?: string): RunResult => ({
+    status,
+    error,
+    steps,
+    durationMs: Date.now() - start,
+  });
+
+  const missing = findMissingVars(test.steps, vars);
+  if (missing.length) return finish('failed', `Missing variables: ${missing.join(', ')}`);
+
+  await mkdir(opts.outDir, { recursive: true });
+  const browser = await launchBrowser(opts.headless ?? true);
+  try {
+    const page = await browser.newPage();
+    for (let i = 0; i < test.steps.length; i++) {
+      const step = substituteStep(test.steps[i], vars);
+      try {
+        await executeStep(page, step, { baseUrl: opts.baseUrl, timeoutMs, outDir: opts.outDir, index: i });
+        steps[i] = { index: i, status: 'passed' };
+        opts.onStep?.(steps[i]);
+      } catch (e) {
+        const shot = join(opts.outDir, `${i}-failed.png`);
+        const screenshotPath = await page.screenshot({ path: shot }).then(() => shot, () => undefined);
+        steps[i] = { index: i, status: 'failed', error: firstLine(e), screenshotPath };
+        opts.onStep?.(steps[i]);
+        return finish('failed', steps[i].error);
+      }
+    }
+    return finish('passed');
+  } finally {
+    await browser.close();
+  }
+}

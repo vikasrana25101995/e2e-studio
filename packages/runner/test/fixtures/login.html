@@ -1,0 +1,22 @@
+<!doctype html>
+<html>
+  <body>
+    <form onsubmit="return false">
+      <label for="email">Email</label>
+      <input id="email" />
+      <label for="pw">Password</label>
+      <input id="pw" type="password" />
+      <button type="button" id="login">Login</button>
+    </form>
+    <script>
+      document.getElementById('login').onclick = () => {
+        const email = document.getElementById('email').value;
+        if (!email) return;
+        const h = document.createElement('h1');
+        h.textContent = 'Welcome ' + email;
+        document.body.append(h);
+        location.hash = 'dashboard';
+      };
+    </script>
+  </body>
+</html>
