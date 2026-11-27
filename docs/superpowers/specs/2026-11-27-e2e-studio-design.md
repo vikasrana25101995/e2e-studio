@@ -43,6 +43,8 @@ Supabase
  └─ Edge Function generate-tests . budget check → Claude → validate → log usage
 ```
 
+As of Plan 3a the Supabase session lives in the renderer (supabase-js localStorage), not in main. See the session-storage ruling in `docs/superpowers/plans/2026-11-28-plan-3a-followups.md`.
+
 Playwright never runs in the renderer or main process event loop; each run is its own `utilityProcess`, so a browser crash cannot take down the app.
 
 ### Repo layout (npm workspaces)
