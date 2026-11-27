@@ -1,6 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { addTeamMember, createProject, createTeam, listProjects, listTeams } from './data.ts';
+import {
+  addTeamMember,
+  createProject,
+  createTeam,
+  deleteTest,
+  getTest,
+  listProjects,
+  listTeams,
+  listTests,
+  saveTest,
+} from './data.ts';
 
 async function newUser() {
   const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
@@ -48,5 +58,44 @@ describe('teams and projects', () => {
     await addTeamMember(a.db, teamId, b.email);
     expect((await listTeams(b.db)).map((t) => t.id)).toEqual([teamId]);
     expect((await listProjects(b.db, teamId)).length).toBe(1);
+  });
+});
+
+describe('test cases', () => {
+  async function project() {
+    const { db } = await newUser();
+    const teamId = await createTeam(db, 'T');
+    const p = await createProject(db, teamId, 'Web', 'http://localhost:3000');
+    return { db, projectId: p.id };
+  }
+
+  it('saves a manual test and lists it', async () => {
+    const { db, projectId } = await project();
+    const id = await saveTest(db, { projectId, title: 'Login', steps: [{ action: 'goto', url: 'login' }], status: 'draft' });
+    expect(await listTests(db, projectId)).toMatchObject([{ id, title: 'Login', status: 'draft', source: 'manual' }]);
+    expect((await getTest(db, id)).steps).toEqual([{ action: 'goto', url: 'login' }]);
+  });
+
+  it('updates title, steps and status, and moves the test to the top', async () => {
+    const { db, projectId } = await project();
+    const first = await saveTest(db, { projectId, title: 'A', steps: [{ action: 'goto', url: 'a' }], status: 'draft' });
+    const second = await saveTest(db, { projectId, title: 'B', steps: [{ action: 'goto', url: 'b' }], status: 'draft' });
+    await saveTest(db, { id: first, projectId, title: 'A2', steps: [{ action: 'press', key: 'Enter' }], status: 'saved' });
+    const list = await listTests(db, projectId);
+    expect(list.map((t) => t.id)).toEqual([first, second]);
+    expect(list[0]).toMatchObject({ title: 'A2', status: 'saved' });
+  });
+
+  it('refuses invalid tests before touching the database', async () => {
+    const { db, projectId } = await project();
+    await expect(saveTest(db, { projectId, title: 'Empty', steps: [], status: 'draft' })).rejects.toThrow();
+    expect(await listTests(db, projectId)).toEqual([]);
+  });
+
+  it('deletes a test', async () => {
+    const { db, projectId } = await project();
+    const id = await saveTest(db, { projectId, title: 'X', steps: [{ action: 'goto', url: 'x' }], status: 'draft' });
+    await deleteTest(db, id);
+    expect(await listTests(db, projectId)).toEqual([]);
   });
 });

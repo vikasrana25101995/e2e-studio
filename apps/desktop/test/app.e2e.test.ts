@@ -70,4 +70,22 @@ describe('desktop app', () => {
     expect(await page.getByRole('alert').count()).toBe(0);
     await page.getByRole('button', { name: 'Web', exact: true }).click();
   });
+
+  it('writes and saves a test with the step editor', async () => {
+    await page.getByRole('button', { name: 'New test' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('alert').getByText(/^Title/).waitFor();
+
+    await page.getByLabel('Title').fill('Login page loads');
+    await page.getByLabel('Step 1 url').fill('login');
+    await page.getByRole('button', { name: 'Add step' }).click();
+    await page.getByLabel('Step 2 action').selectOption('expectVisible');
+    await page.getByLabel('Step 2 target').fill('Email textbox');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    const row = page.getByRole('row', { name: /Login page loads/ });
+    await row.waitFor();
+    expect(await row.textContent()).toContain('saved');
+    expect(await row.textContent()).toContain('manual');
+  });
 });
