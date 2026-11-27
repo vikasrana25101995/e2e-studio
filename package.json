@@ -12,7 +12,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
     "e2e": "tsx packages/runner/src/cli.ts",
-    "test:db": "supabase test db"
+    "test:db": "supabase test db",
+    "test:fn": "cd supabase/functions/generate-tests && deno test --allow-env"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

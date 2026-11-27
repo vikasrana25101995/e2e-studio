@@ -1,0 +1,10 @@
+{
+  "imports": {
+    "@e2e-studio/steps": "../../../packages/steps/src/index.ts",
+    "zod": "npm:zod@^4",
+    "@anthropic-ai/sdk": "npm:@anthropic-ai/sdk@^1.14",
+    "@anthropic-ai/sdk/": "npm:/@anthropic-ai/sdk@^1.14/",
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@^2.119",
+    "@std/assert": "jsr:@std/assert@^1"
+  }
+}
