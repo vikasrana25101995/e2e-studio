@@ -31,3 +31,9 @@ Teammates are added by an owner via `select public.add_team_member('<team>', 'us
 - Smoke stranger uses a random UUID rather than a real second team (pgTAP covers cross-team access).
 - Smoke PATCH check asserts >= 400, not exact 403.
 - `ai_usage` does not record the model, which matters with `fallbacks: 'default'` for cost reconciliation.
+
+## Before any hosted / open-signup launch (from final re-review)
+- `add_team_member` reveals whether an email is registered (P0002 vs success) and adds without consent; members cannot leave. Plan 3 must add a leave-team path and switch to a uniform response (pending invite) before opening signups.
+- Confirm email confirmation is enabled on the hosted project (unconfirmed signups are matchable by email).
+- Do one approved live `generate-tests` call to confirm the real SDK accepts `zodOutputFormat(...)` in `beta.messages.create`.
+- UI should detect "AI not enabled" from `ai_budget` (limit = 0), not by matching the message text.
