@@ -28,4 +28,23 @@ describe('desktop app', () => {
     expect(await page.evaluate(() => typeof (window as unknown as { e2e?: unknown }).e2e)).toBe('object');
     expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').count()).toBe(1);
   });
+
+  const email = `e2e-${crypto.randomUUID()}@example.com`;
+
+  it('creates an account and lands in the workspace', async () => {
+    await page.getByRole('button', { name: 'Need an account? Create one' }).click();
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill('correct-horse-battery');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await page.getByText(email).waitFor();
+    await page.getByRole('button', { name: 'Sign out' }).waitFor();
+  });
+
+  it('signs out and back in', async () => {
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill('correct-horse-battery');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await page.getByRole('button', { name: 'Sign out' }).waitFor();
+  });
 });
