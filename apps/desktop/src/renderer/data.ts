@@ -24,7 +24,11 @@ export const listProjects = (db: SupabaseClient, teamId: string) =>
   q<Project[]>(db.from('projects').select('id, team_id, name, base_url').eq('team_id', teamId).order('created_at'));
 
 export async function createProject(db: SupabaseClient, teamId: string, name: string, baseUrl: string): Promise<Project> {
-  const base_url = new URL(baseUrl).href;
+  const url = new URL(baseUrl);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('Base URL must start with http:// or https://');
+  }
+  const base_url = url.href;
   return q<Project>(
     db.from('projects').insert({ team_id: teamId, name, base_url }).select('id, team_id, name, base_url').single(),
   );

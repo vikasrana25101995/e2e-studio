@@ -31,6 +31,14 @@ describe('teams and projects', () => {
     await expect(createProject(db, teamId, 'Web', 'not a url')).rejects.toThrow();
   });
 
+  it('rejects a non-http(s) base URL', async () => {
+    const { db } = await newUser();
+    const teamId = await createTeam(db, 'T');
+    await expect(createProject(db, teamId, 'Web', 'javascript:alert(1)')).rejects.toThrow(
+      'Base URL must start with http:// or https://',
+    );
+  });
+
   it('keeps teams apart until a member is added', async () => {
     const a = await newUser();
     const b = await newUser();

@@ -12,22 +12,36 @@ export function Workspace({ email }: { email: string }) {
   const [projectId, setProjectId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadTeams = () =>
-    listTeams(db)
+  const loadTeams = () => {
+    setError(null);
+    return listTeams(db)
       .then((t) => {
         setTeams(t);
         setTeamId((current) => current ?? t[0]?.id ?? null);
       })
       .catch((e) => setError(messageOf(e)));
+  };
 
   useEffect(() => {
     void loadTeams();
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
     setProjectId(null);
-    if (!teamId) return setProjects([]);
-    listProjects(db, teamId).then(setProjects).catch((e) => setError(messageOf(e)));
+    setProjects([]);
+    if (!teamId) return;
+    setError(null);
+    listProjects(db, teamId)
+      .then((ps) => {
+        if (!cancelled) setProjects(ps);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(messageOf(e));
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [teamId]);
 
   const project = projects.find((p) => p.id === projectId) ?? null;
@@ -89,10 +103,11 @@ export function Workspace({ email }: { email: string }) {
   );
 }
 
-function CreateTeam({ onCreated, onError }: { onCreated: (id: string) => void; onError: (m: string) => void }) {
+function CreateTeam({ onCreated, onError }: { onCreated: (id: string) => void; onError: (m: string | null) => void }) {
   const [name, setName] = useState('');
   async function submit(e: FormEvent) {
     e.preventDefault();
+    onError(null);
     try {
       onCreated(await createTeam(db, name.trim()));
     } catch (err) {
@@ -111,11 +126,12 @@ function CreateTeam({ onCreated, onError }: { onCreated: (id: string) => void; o
   );
 }
 
-function NewProject(props: { teamId: string; onCreated: (p: Project) => void; onError: (m: string) => void }) {
+function NewProject(props: { teamId: string; onCreated: (p: Project) => void; onError: (m: string | null) => void }) {
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   async function submit(e: FormEvent) {
     e.preventDefault();
+    props.onError(null);
     try {
       props.onCreated(await createProject(db, props.teamId, name.trim(), baseUrl.trim()));
       setName('');

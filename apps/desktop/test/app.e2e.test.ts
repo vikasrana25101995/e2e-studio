@@ -57,4 +57,17 @@ describe('desktop app', () => {
     await page.getByRole('heading', { name: 'Web' }).waitFor();
     await page.getByText('http://localhost:3000/').waitFor();
   });
+
+  it('clears a stale error once a valid project is added', async () => {
+    await page.getByLabel('Project name').fill('Bad');
+    await page.getByLabel('Base URL').fill('ftp://example.com');
+    await page.getByRole('button', { name: 'Add project' }).click();
+    await page.getByRole('alert').filter({ hasText: 'must start with http' }).waitFor();
+    await page.getByLabel('Project name').fill('API');
+    await page.getByLabel('Base URL').fill('http://localhost:4000');
+    await page.getByRole('button', { name: 'Add project' }).click();
+    await page.getByRole('heading', { name: 'API' }).waitFor();
+    expect(await page.getByRole('alert').count()).toBe(0);
+    await page.getByRole('button', { name: 'Web', exact: true }).click();
+  });
 });
