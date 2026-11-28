@@ -46,7 +46,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
   };
 
   async function save(status: 'draft' | 'saved') {
-    if (busy) return;
+    if (busy || trying) return;
     const v = validateSteps(title, steps);
     const t = parseTimeout(timeoutSec);
     const errs = [...(v.ok ? [] : v.errors), ...(t.ok ? [] : [t.error])];
@@ -80,7 +80,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
   }
 
   async function remove() {
-    if (busy || !testId || !window.confirm('Delete this test?')) return;
+    if (busy || trying || !testId || !window.confirm('Delete this test?')) return;
     setBusy(true);
     try {
       await deleteTest(db, testId);
@@ -210,7 +210,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
             <p className="muted">Click one to add a click step; change the action if needed.</p>
             <div className="palette">
               {assist.elements.map((el) => (
-                <button key={el} onClick={() => setSteps((s) => [...s, { action: 'click', target: el }])}>{el}</button>
+                <button key={el} disabled={trying} onClick={() => setSteps((s) => [...s, { action: 'click', target: el }])}>{el}</button>
               ))}
             </div>
           </>
