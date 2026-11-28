@@ -42,8 +42,8 @@ export function createRunHost(opts: HostOptions) {
         timer = setTimeout(() => {
           if (finished) return;
           finish();
-          send({ type: 'done', status: 'failed', error: `Run timed out after ${Math.round(budget / 1000)}s`, durationMs: budget });
           child.kill();
+          send({ type: 'done', status: 'failed', error: `Run timed out after ${Math.round(budget / 1000)}s`, durationMs: budget });
         }, budget);
         child.on('message', (e: WorkerEvent) => {
           if (finished) return;

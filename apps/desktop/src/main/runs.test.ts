@@ -74,11 +74,28 @@ describe('createRunHost', () => {
   });
 
   it('kills the child and frees the slot when postMessage throws', () => {
-    failPost = true;
-    expect(() => start(1)).toThrow('boom');
-    expect(children[0].kill).toHaveBeenCalled();
-    failPost = false;
-    expect(() => start(2)).not.toThrow();
+    vi.useFakeTimers();
+    try {
+      failPost = true;
+      expect(() => start(1)).toThrow('boom');
+      expect(children[0].kill).toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      failPost = false;
+      expect(() => start(2)).not.toThrow();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('clears the watchdog when the runner crashes', () => {
+    vi.useFakeTimers();
+    try {
+      start(1);
+      children[0].emit('exit', 7);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('kills a runner that never finishes and frees the slot', () => {
@@ -109,6 +126,7 @@ describe('createRunHost', () => {
     try {
       start(1);
       children[0].emit('message', done);
+      expect(vi.getTimerCount()).toBe(0);
       vi.advanceTimersByTime(200_000);
       expect(sender.send).toHaveBeenCalledTimes(1);
     } finally {
