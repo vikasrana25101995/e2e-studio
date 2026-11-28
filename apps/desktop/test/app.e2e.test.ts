@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -70,7 +70,21 @@ describe('desktop app', () => {
     const onDisk = readFileSync(join(userData, 'auth.json'), 'utf8');
     expect(onDisk).not.toContain('access_token');
     expect(onDisk).not.toContain(email);
+    // secrets.ts stores base64 of the cipher output, so decode before checking: proves the cipher ran.
+    const slot = JSON.parse(onDisk)['00000000-0000-4000-8000-000000000000'] as Record<string, string>;
+    const values = Object.values(slot);
+    expect(values).toHaveLength(1);
+    expect(Buffer.from(values[0], 'base64').toString('latin1')).not.toContain('access_token');
     await page.reload();
+    await page.getByRole('button', { name: 'Sign out' }).waitFor();
+  });
+
+  it('recovers from a corrupt session file', async () => {
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    writeFileSync(join(userData, 'auth.json'), 'not json');
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill('correct-horse-battery');
+    await page.getByRole('button', { name: 'Sign in' }).click();
     await page.getByRole('button', { name: 'Sign out' }).waitFor();
   });
 

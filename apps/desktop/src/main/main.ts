@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, safeStorage, type IpcMainInvokeEvent } from 'electron';
@@ -51,7 +52,17 @@ app.whenReady().then(() => {
   const secrets = createSecretStore(join(app.getPath('userData'), 'secrets.json'), cipher);
   // supabase-js session storage, encrypted like secrets. One fixed slot: the store is keyed by a UUID.
   const AUTH_SLOT = '00000000-0000-4000-8000-000000000000';
-  const auth = createSecretStore(join(app.getPath('userData'), 'auth.json'), cipher);
+  const authFile = join(app.getPath('userData'), 'auth.json');
+  const auth = createSecretStore(authFile, cipher);
+  // The session is a cache: if the file is corrupt or undecryptable, drop it (user signs in again) instead of locking them out.
+  const recover = <T>(fn: () => T, fallback: () => T): T => {
+    try {
+      return fn();
+    } catch {
+      rmSync(authFile, { force: true });
+      return fallback();
+    }
+  };
   const runs = createRunHost({
     runnerPath: join(__dirname, 'runner.cjs'),
     runsDir: join(app.getPath('userData'), 'runs'),
@@ -62,9 +73,23 @@ app.whenReady().then(() => {
   handle('secrets:list', (_e, projectId) => secrets.list(projectId as string));
   handle('secrets:set', (_e, projectId, key, value) => secrets.set(projectId as string, key as string, value as string));
   handle('secrets:remove', (_e, projectId, key) => secrets.remove(projectId as string, key as string));
-  handle('auth:get', (_e, key) => auth.get(AUTH_SLOT)[key as string] ?? null);
-  handle('auth:set', (_e, key, value) => auth.set(AUTH_SLOT, key as string, value as string));
-  handle('auth:remove', (_e, key) => auth.remove(AUTH_SLOT, key as string));
+  handle('auth:get', (_e, key) =>
+    recover(
+      () => {
+        const entries = auth.get(AUTH_SLOT);
+        return Object.hasOwn(entries, key as string) ? entries[key as string] : null;
+      },
+      () => null,
+    ),
+  );
+  handle('auth:set', (_e, key, value) => {
+    const run = () => auth.set(AUTH_SLOT, key as string, value as string);
+    recover(run, run);
+  });
+  handle('auth:remove', (_e, key) => {
+    const run = () => auth.remove(AUTH_SLOT, key as string);
+    recover(run, run);
+  });
   handle('runs:start', (e, req) => runs.start(e.sender, req));
   createWindow();
 });
