@@ -1,7 +1,9 @@
 import { rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, safeStorage, type IpcMainInvokeEvent } from 'electron';
+import { createCrawlHost } from './crawl.ts';
+import { createRecordHost } from './record.ts';
 import { createRunHost } from './runs.ts';
 import { createSecretStore } from './secrets.ts';
 
@@ -68,6 +70,13 @@ app.whenReady().then(() => {
     runsDir: join(app.getPath('userData'), 'runs'),
     getSecrets: (projectId) => secrets.get(projectId),
   });
+  const crawler = createCrawlHost({ runnerPath: join(__dirname, 'runner.cjs') });
+  const recorder = createRecordHost({
+    // playwright's package exports do not expose cli.js; resolve it next to its package.json.
+    cliPath: join(dirname(require.resolve('playwright/package.json')), 'cli.js'),
+    tmpDir: app.getPath('temp'),
+    fixture: !app.isPackaged ? process.env.E2E_RECORD_FIXTURE : undefined,
+  });
 
   // Renderer may list names, set and remove; it can never read a secret value back.
   handle('secrets:list', (_e, projectId) => secrets.list(projectId as string));
@@ -91,6 +100,8 @@ app.whenReady().then(() => {
     recover(run, run);
   });
   handle('runs:start', (e, req) => runs.start(e.sender, req));
+  handle('crawl:start', (_e, req) => crawler.crawl(req));
+  handle('record:start', (_e, req) => recorder.record(req));
   createWindow();
 });
 app.on('window-all-closed', () => app.quit());

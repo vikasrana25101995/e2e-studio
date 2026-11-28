@@ -9,7 +9,7 @@ const common = {
   sourcemap: true,
   logLevel: 'info',
 };
-await build({ ...common, entryPoints: ['src/main/main.ts'], outfile: 'dist/main.cjs' });
+await build({ ...common, entryPoints: ['src/main/main.ts'], outfile: 'dist/main.cjs', external: ['electron', 'playwright', 'playwright-core'] });
 await build({ ...common, entryPoints: ['src/main/preload.ts'], outfile: 'dist/preload.cjs' });
 // Playwright stays external: it ships browsers/drivers resolved from node_modules at runtime.
 await build({
