@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Step } from '@e2e-studio/steps';
 import { deleteTest, getTest, listTests, listVariables, saveTest, type Project, type TestRow, type TestSummary } from './data.ts';
+import { GeneratePanel, type Assist } from './GeneratePanel.tsx';
 import { runInApp, type LiveRun } from './runFlow.ts';
 import { RunsPanel } from './RunsPanel.tsx';
 import { ACTIONS, changeAction, emptyStep, fieldsFor, setField, validateSteps, type Action } from './stepForm.ts';
@@ -16,6 +17,8 @@ export function TestsPane({ project }: { project: Project }) {
   const [running, setRunning] = useState(false);
   const [selected, setSelected] = useState<TestRow | null>(null);
   const [live, setLive] = useState<LiveRun | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [assist, setAssist] = useState<Assist | null>(null);
 
   const reload = () => listTests(db, project.id).then(setTests).catch((e) => setError(messageOf(e)));
 
@@ -56,8 +59,10 @@ export function TestsPane({ project }: { project: Project }) {
       <TestEditor
         projectId={project.id}
         testId={editing === 'new' ? null : editing}
+        assist={editing === 'new' ? assist : null}
         onDone={() => {
           setEditing(null);
+          setAssist(null);
           void reload();
         }}
       />
@@ -66,6 +71,18 @@ export function TestsPane({ project }: { project: Project }) {
 
   return (
     <>
+      {generating && (
+        <GeneratePanel
+          project={project}
+          onSaved={() => void reload()}
+          onManual={(a) => {
+            setAssist(a);
+            setGenerating(false);
+            setEditing('new');
+          }}
+          onClose={() => setGenerating(false)}
+        />
+      )}
       <section>
         <div className="row">
           <h2>Tests</h2>
@@ -74,6 +91,7 @@ export function TestsPane({ project }: { project: Project }) {
             <input type="checkbox" checked={headed} onChange={(e) => setHeaded(e.target.checked)} /> Show browser
           </label>
           <button disabled={running || tests.length === 0} onClick={() => void run(tests.map((t) => t.id))}>Run all</button>
+          <button onClick={() => setGenerating((g) => !g)}>Generate with AI</button>
           <button className="primary" onClick={() => setEditing('new')}>New test</button>
         </div>
         {error && <p role="alert" className="error">{error}</p>}
@@ -105,7 +123,7 @@ export function TestsPane({ project }: { project: Project }) {
   );
 }
 
-function TestEditor({ projectId, testId, onDone }: { projectId: string; testId: string | null; onDone: () => void }) {
+function TestEditor({ projectId, testId, assist, onDone }: { projectId: string; testId: string | null; assist: Assist | null; onDone: () => void }) {
   const [title, setTitle] = useState('');
   const [steps, setSteps] = useState<Step[]>([emptyStep('goto')]);
   const [errors, setErrors] = useState<string[]>([]);
@@ -178,7 +196,7 @@ function TestEditor({ projectId, testId, onDone }: { projectId: string; testId: 
       <p className="muted">Loading…</p>
     );
 
-  return (
+  const editor = (
     <section>
       <label>
         Title
@@ -232,5 +250,26 @@ function TestEditor({ projectId, testId, onDone }: { projectId: string; testId: 
         <button onClick={onDone}>Cancel</button>
       </div>
     </section>
+  );
+  if (!assist) return editor;
+  return (
+    <div className="with-aside">
+      {editor}
+      <aside aria-label="Manual mode help">
+        <h3>Your input</h3>
+        <pre className="input">{assist.text || '(none)'}</pre>
+        {assist.elements.length > 0 && (
+          <>
+            <h3>Elements</h3>
+            <p className="muted">Click one to add a click step; change the action if needed.</p>
+            <div className="palette">
+              {assist.elements.map((el) => (
+                <button key={el} onClick={() => setSteps((s) => [...s, { action: 'click', target: el }])}>{el}</button>
+              ))}
+            </div>
+          </>
+        )}
+      </aside>
+    </div>
   );
 }

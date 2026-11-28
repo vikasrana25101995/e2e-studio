@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createClient } from '@supabase/supabase-js';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -14,6 +15,7 @@ let page: Page;
 let userData: string;
 let server: Server;
 let fixtureUrl: string;
+let recordFixture: string;
 const fixtures = fileURLToPath(new URL('../../../packages/runner/test/fixtures/', import.meta.url));
 
 beforeAll(async () => {
@@ -27,8 +29,23 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   fixtureUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   userData = await mkdtemp(join(tmpdir(), 'e2e-studio-'));
+  recordFixture = join(userData, 'recording.js');
+  writeFileSync(
+    recordFixture,
+    [
+      "const { chromium } = require('playwright');",
+      '(async () => {',
+      `  await page.goto('${fixtureUrl}/login.html');`,
+      "  await page.getByLabel('Email').fill('qa@example.com');",
+      "  await page.getByLabel('Password').fill('typed-secret-value');",
+      "  page.once('dialog', dialog => dialog.dismiss());",
+      "  await page.getByRole('button', { name: 'Login' }).click();",
+      "  await expect(page.getByRole('heading')).toContainText('Welcome');",
+      '})();',
+    ].join('\n'),
+  );
   const { E2E_RENDERER_URL: _ignored, ...env } = process.env;
-  app = await electron.launch({ args: [appDir], env: { ...env, E2E_USER_DATA: userData } as Record<string, string> });
+  app = await electron.launch({ args: [appDir], env: { ...env, E2E_USER_DATA: userData, E2E_RECORD_FIXTURE: recordFixture } as Record<string, string> });
   page = await app.firstWindow();
 });
 
@@ -238,5 +255,98 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: 'Runs for Login works' }).click();
     await page.getByRole('button', { name: /— passed/ }).click();
     await expect.poll(() => page.getByLabel('passed', { exact: true }).count()).toBe(5);
+  });
+
+  const FN = '**/functions/v1/generate-tests';
+  const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST, OPTIONS' };
+  const fakeFunction = (status: number, body: unknown, seen?: unknown[]) =>
+    app.context().route(FN, (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      seen?.push(route.request().postDataJSON());
+      return route.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    });
+
+  it('shows AI not enabled and falls back to manual mode with the crawled elements', async () => {
+    await page.getByRole('button', { name: 'Generate with AI' }).click();
+    const banner = page.getByRole('alert').filter({ hasText: 'AI is not enabled for this team.' });
+    await banner.waitFor();
+    expect(await page.getByRole('button', { name: 'Generate', exact: true }).isDisabled()).toBe(true);
+
+    await page.getByRole('tab', { name: 'Page crawl' }).click();
+    await page.getByLabel('Page path or URL').fill('login.html');
+    await page.getByRole('button', { name: 'Crawl' }).click();
+    await page.getByText(/^Found \d+ elements\.$/).waitFor({ timeout: 45_000 });
+
+    await banner.getByRole('button', { name: 'Continue manually' }).click();
+    const help = page.getByRole('complementary', { name: 'Manual mode help' });
+    await help.getByText('button "Login"').waitFor();
+    await help.getByRole('button', { name: 'Email textbox', exact: true }).click();
+    expect(await page.getByLabel('Step 2 action').inputValue()).toBe('click');
+    expect(await page.getByLabel('Step 2 target').inputValue()).toBe('Email textbox');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+  });
+
+  it('generates draft tests with AI and shows the usage and rejected tests', async () => {
+    // Raise this user's team limit with the service role (users cannot), so the panel enables Generate.
+    const url = process.env.SUPABASE_URL!;
+    const user = createClient(url, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+    await user.auth.signInWithPassword({ email, password: 'correct-horse-battery' });
+    const { data: teams } = await user.from('teams').select('id');
+    const service = createClient(url, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+    const { error } = await service.from('teams').update({ monthly_token_limit: 1000 }).eq('id', teams![0].id);
+    expect(error).toBeNull();
+
+    const seen: unknown[] = [];
+    await fakeFunction(200, {
+      tests: [{ title: 'AI login', steps: [{ action: 'goto', url: 'login.html' }, { action: 'expectVisible', target: 'Email textbox' }] }],
+      rejected: [{ title: 'Broken case', error: 'steps: Too small' }],
+    }, seen);
+
+    await page.getByRole('button', { name: 'Generate with AI' }).click();
+    await page.getByText('AI usage this month: 0 / 1,000 tokens').waitFor();
+    await page.getByLabel('What should be tested?').fill('The login form');
+    await page.getByRole('button', { name: 'Generate', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'Saved 1 draft test(s).' }).waitFor();
+    await page.getByRole('list', { name: 'Not generated' }).getByText(/Broken case/).waitFor();
+    expect(seen[0]).toMatchObject({ teamId: teams![0].id, input: { kind: 'description', text: 'The login form', baseUrl: fixtureUrl + '/' } });
+
+    const row = page.getByRole('row', { name: /AI login/ });
+    await row.waitFor();
+    expect(await row.textContent()).toContain('draft');
+    expect(await row.textContent()).toContain('ai');
+    await app.context().unroute(FN);
+  });
+
+  it('falls back to manual mode when AI is unavailable, keeping the input', async () => {
+    await fakeFunction(503, { error: { code: 'AI_UNAVAILABLE', message: 'AI service unavailable' } });
+    await page.getByLabel('What should be tested?').fill('Checkout with a coupon');
+    await page.getByRole('button', { name: 'Generate', exact: true }).click();
+    const banner = page.getByRole('alert').filter({ hasText: 'AI unavailable: AI service unavailable.' });
+    await banner.waitFor();
+    await banner.getByRole('button', { name: 'Continue manually' }).click();
+    await page.getByRole('complementary', { name: 'Manual mode help' }).getByText('Checkout with a coupon').waitFor();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await app.context().unroute(FN);
+  });
+
+  it('records a test without AI: relative URL, masked password, warnings, runnable', async () => {
+    await page.getByRole('button', { name: 'Generate with AI' }).click();
+    await page.getByRole('tab', { name: 'Recording' }).click();
+    await page.getByRole('button', { name: 'Record' }).click();
+    await page.getByRole('status').filter({ hasText: 'Saved 1 draft test(s).' }).waitFor();
+    const warnings = page.getByRole('list', { name: 'Warnings' });
+    await warnings.getByText(/\{\{password\}\}/).waitFor();
+    await warnings.getByText(/page\.once\('dialog'/).waitFor();
+    expect(await page.content()).not.toContain('typed-secret-value');
+
+    const row = page.getByRole('row', { name: /^Recorded / });
+    expect(await row.textContent()).toContain('recorded');
+    await row.getByRole('button', { name: /^Recorded / }).click();
+    expect(await page.getByLabel('Step 1 url').inputValue()).toBe('login.html');
+    expect(await page.getByLabel('Step 3 value').inputValue()).toBe('{{password}}');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+
+    await page.getByRole('button', { name: /^Run Recorded / }).click();
+    await page.getByRole('status').filter({ hasText: 'Run passed' }).waitFor({ timeout: 45_000 });
   });
 });
