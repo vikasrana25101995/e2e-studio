@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { Step } from '@e2e-studio/steps';
-import { deleteTest, getTest, listTests, saveTest, type Project, type TestSummary } from './data.ts';
+import { deleteTest, getTest, listTests, listVariables, saveTest, type Project, type TestRow, type TestSummary } from './data.ts';
+import { runInApp, type LiveRun } from './runFlow.ts';
+import { RunsPanel } from './RunsPanel.tsx';
 import { ACTIONS, changeAction, emptyStep, fieldsFor, setField, validateSteps, type Action } from './stepForm.ts';
 import { db } from './supabase.ts';
 
@@ -10,12 +12,44 @@ export function TestsPane({ project }: { project: Project }) {
   const [tests, setTests] = useState<TestSummary[]>([]);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [headed, setHeaded] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [selected, setSelected] = useState<TestRow | null>(null);
+  const [live, setLive] = useState<LiveRun | null>(null);
 
   const reload = () => listTests(db, project.id).then(setTests).catch((e) => setError(messageOf(e)));
 
   useEffect(() => {
     void reload();
   }, [project.id]);
+
+  async function run(ids: string[]) {
+    if (running) return;
+    setRunning(true);
+    setError(null);
+    try {
+      const vars = Object.fromEntries((await listVariables(db, project.id)).map((v) => [v.key, v.value]));
+      for (const id of ids) {
+        const test = await getTest(db, id);
+        setSelected(test);
+        setLive(null);
+        await runInApp(db, window.e2e.runs, { project, test, vars, headed, onUpdate: setLive });
+      }
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  async function showRuns(id: string) {
+    try {
+      setLive(null);
+      setSelected(await getTest(db, id));
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }
 
   if (editing) {
     return (
@@ -31,32 +65,43 @@ export function TestsPane({ project }: { project: Project }) {
   }
 
   return (
-    <section>
-      <div className="row">
-        <h2>Tests</h2>
-        <span className="spacer" />
-        <button className="primary" onClick={() => setEditing('new')}>New test</button>
-      </div>
-      {error && <p role="alert" className="error">{error}</p>}
-      {tests.length === 0 ? (
-        <p className="muted">No tests yet.</p>
-      ) : (
-        <table>
-          <thead>
-            <tr><th>Title</th><th>Status</th><th>Source</th></tr>
-          </thead>
-          <tbody>
-            {tests.map((t) => (
-              <tr key={t.id}>
-                <td><button className="link" onClick={() => setEditing(t.id)}>{t.title}</button></td>
-                <td>{t.status}</td>
-                <td>{t.source}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
+    <>
+      <section>
+        <div className="row">
+          <h2>Tests</h2>
+          <span className="spacer" />
+          <label className="row">
+            <input type="checkbox" checked={headed} onChange={(e) => setHeaded(e.target.checked)} /> Show browser
+          </label>
+          <button disabled={running || tests.length === 0} onClick={() => void run(tests.map((t) => t.id))}>Run all</button>
+          <button className="primary" onClick={() => setEditing('new')}>New test</button>
+        </div>
+        {error && <p role="alert" className="error">{error}</p>}
+        {tests.length === 0 ? (
+          <p className="muted">No tests yet.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr><th>Title</th><th>Status</th><th>Source</th><th /></tr>
+            </thead>
+            <tbody>
+              {tests.map((t) => (
+                <tr key={t.id}>
+                  <td><button className="link" onClick={() => setEditing(t.id)}>{t.title}</button></td>
+                  <td>{t.status}</td>
+                  <td>{t.source}</td>
+                  <td className="row">
+                    <button aria-label={`Run ${t.title}`} disabled={running} onClick={() => void run([t.id])}>Run</button>
+                    <button aria-label={`Runs for ${t.title}`} onClick={() => void showRuns(t.id)}>Runs</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+      {selected && <RunsPanel key={selected.id} test={selected} live={live} />}
+    </>
   );
 }
 

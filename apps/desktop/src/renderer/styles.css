@@ -35,3 +35,7 @@ main { padding: 16px; display: grid; gap: 16px; align-content: start; }
 .auth { max-width: 320px; margin: 15vh auto; display: grid; gap: 12px; }
 .auth form, form.stack { display: grid; gap: 10px; }
 .fields { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.steps { padding-left: 1.5rem; }
+.steps li { margin: 0.25rem 0; }
+.shot { display: block; max-width: 100%; margin-top: 0.5rem; border: 1px solid #ccc; }

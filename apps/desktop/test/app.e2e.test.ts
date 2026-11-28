@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -10,8 +12,20 @@ const appDir = fileURLToPath(new URL('..', import.meta.url));
 let app: ElectronApplication;
 let page: Page;
 let userData: string;
+let server: Server;
+let fixtureUrl: string;
+const fixtures = fileURLToPath(new URL('../../../packages/runner/test/fixtures/', import.meta.url));
 
 beforeAll(async () => {
+  server = createServer((req, res) => {
+    const file = join(fixtures, basename(new URL(req.url ?? '/', 'http://x').pathname));
+    readFile(file).then(
+      (body) => res.writeHead(200, { 'content-type': 'text/html' }).end(body),
+      () => res.writeHead(404).end(),
+    );
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  fixtureUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   userData = await mkdtemp(join(tmpdir(), 'e2e-studio-'));
   const { E2E_RENDERER_URL: _ignored, ...env } = process.env;
   app = await electron.launch({ args: [appDir], env: { ...env, E2E_USER_DATA: userData } as Record<string, string> });
@@ -20,6 +34,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app?.close();
+  server?.close();
 });
 
 describe('desktop app', () => {
@@ -92,7 +107,7 @@ describe('desktop app', () => {
   });
 
   it('reopens a saved test with its title loaded and can cancel', async () => {
-    await page.getByRole('button', { name: 'Login page loads' }).click();
+    await page.getByRole('button', { name: 'Login page loads', exact: true }).click();
     expect(await page.getByLabel('Title').inputValue()).toBe('Login page loads');
     await page.getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('button', { name: 'New test' }).waitFor();
@@ -134,5 +149,68 @@ describe('desktop app', () => {
 
     await page.getByRole('button', { name: 'Web', exact: true }).click();
     await page.getByRole('heading', { name: 'Web' }).waitFor();
+  });
+
+  it('runs a passing test against a real page with live per-step results', async () => {
+    await page.getByLabel('Project name').fill('Fixture');
+    await page.getByLabel('Base URL').fill(fixtureUrl);
+    await page.getByRole('button', { name: 'Add project' }).click();
+    await page.getByRole('heading', { name: 'Fixture' }).waitFor();
+
+    await page.getByRole('tab', { name: 'Variables' }).click();
+    await page.getByLabel('Variable name').fill('email');
+    await page.getByLabel('Variable value').fill('qa@example.com');
+    await page.getByRole('button', { name: 'Add variable' }).click();
+    await page.getByRole('cell', { name: 'qa@example.com' }).waitFor();
+    await page.getByLabel('Secret name').fill('password');
+    await page.getByLabel('Secret value').fill('hunter2-secret');
+    await page.getByRole('button', { name: 'Add secret' }).click();
+    await page.getByRole('button', { name: 'Delete secret password' }).waitFor();
+    await page.getByRole('tab', { name: 'Tests' }).click();
+
+    await page.getByRole('button', { name: 'New test' }).click();
+    await page.getByLabel('Title').fill('Login works');
+    await page.getByLabel('Step 1 url').fill('login.html');
+    const add = async (n: number, action: string, fields: Record<string, string>) => {
+      await page.getByRole('button', { name: 'Add step' }).click();
+      await page.getByLabel(`Step ${n} action`).selectOption(action);
+      for (const [f, v] of Object.entries(fields)) await page.getByLabel(`Step ${n} ${f}`).fill(v);
+    };
+    await add(2, 'fill', { target: 'Email', value: '{{email}}' });
+    await add(3, 'fill', { target: 'Password', value: '{{password}}' });
+    await add(4, 'click', { target: 'Login button' });
+    await add(5, 'expectVisible', { target: 'Welcome heading' });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Run Login works' }).click();
+    await page.getByRole('status').filter({ hasText: 'Run passed' }).waitFor({ timeout: 45_000 });
+    expect(await page.getByLabel('passed', { exact: true }).count()).toBe(5);
+    await page.getByRole('button', { name: /— passed/ }).waitFor();
+  });
+
+  it('records a failing run with a redacted error and the failure screenshot', async () => {
+    await page.getByRole('button', { name: 'New test' }).click();
+    await page.getByLabel('Title').fill('Secret check');
+    await page.getByLabel('Step 1 url').fill('login.html');
+    await page.getByRole('button', { name: 'Add step' }).click();
+    await page.getByLabel('Step 2 action').selectOption('expectText');
+    await page.getByLabel('Step 2 target').fill('Email');
+    await page.getByLabel('Step 2 value').fill('{{password}}');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Run Secret check' }).click();
+    await page.getByRole('status').filter({ hasText: 'Run failed' }).waitFor({ timeout: 45_000 });
+    expect(await page.content()).not.toContain('hunter2-secret');
+    expect(await page.getByRole('status').textContent()).toContain('***');
+
+    const shot = page.getByRole('img', { name: 'Failure screenshot for step 2' });
+    await shot.waitFor();
+    await expect.poll(() => shot.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  });
+
+  it('shows run history for a test', async () => {
+    await page.getByRole('button', { name: 'Runs for Login works' }).click();
+    await page.getByRole('button', { name: /— passed/ }).click();
+    await expect.poll(() => page.getByLabel('passed', { exact: true }).count()).toBe(5);
   });
 });

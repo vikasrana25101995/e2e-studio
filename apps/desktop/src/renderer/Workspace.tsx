@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { createProject, createTeam, listProjects, listTeams, type Project, type Team } from './data.ts';
+import { createProject, createTeam, failInterruptedRuns, listProjects, listTeams, type Project, type Team } from './data.ts';
 import { ProjectView } from './ProjectView.tsx';
 import { db } from './supabase.ts';
 
@@ -24,6 +24,8 @@ export function Workspace({ email }: { email: string }) {
 
   useEffect(() => {
     void loadTeams();
+    // Spec §7: runs this user left running when the app last quit become "failed: interrupted".
+    void failInterruptedRuns(db).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -59,7 +61,7 @@ export function Workspace({ email }: { email: string }) {
         )}
         <span className="spacer" />
         <span className="muted">{email}</span>
-        <button onClick={() => void db.auth.signOut()}>Sign out</button>
+        <button onClick={() => void db.auth.signOut({ scope: 'local' })}>Sign out</button>
       </header>
       {error && <p role="alert" className="error">{error}</p>}
       {teams === null ? (
