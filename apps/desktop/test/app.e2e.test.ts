@@ -388,7 +388,7 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: 'Cancel' }).click();
     await page.getByRole('button', { name: 'New test' }).waitFor();
     expect(await page.getByRole('row', { name: /Draft only/ }).count()).toBe(0);
-  });
+  }, 120_000); // two full runs, each launching a browser
 
   it('rejects a malformed placeholder and keeps the step timeout', async () => {
     await page.getByRole('button', { name: 'New test' }).click();
