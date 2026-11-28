@@ -355,4 +355,70 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: /^Run Recorded / }).click();
     await page.getByRole('status').filter({ hasText: 'Run passed' }).waitFor({ timeout: 45_000 });
   });
+
+  const addStep = async (n: number, action: string, fields: Record<string, string>) => {
+    await page.getByRole('button', { name: 'Add step' }).click();
+    await page.getByLabel(`Step ${n} action`).selectOption(action);
+    for (const [f, v] of Object.entries(fields)) await page.getByLabel(`Step ${n} ${f}`).fill(v);
+  };
+
+  it('try-runs unsaved steps in the editor, till a step and in full, without saving', async () => {
+    await page.getByRole('button', { name: 'New test' }).click();
+    await page.getByLabel('Title').fill('Draft only');
+    await page.getByLabel('Step 1 url').fill('login.html');
+    await addStep(2, 'fill', { target: 'Email', value: '{{email}}' });
+    await addStep(3, 'click', { target: 'Login button' });
+    await addStep(4, 'expectVisible', { target: 'Nope heading' });
+    await page.getByLabel('Step timeout (seconds)').fill('2');
+    await page.getByLabel('Show browser').uncheck();
+
+    await page.getByRole('button', { name: 'Run till step 3' }).click();
+    await page.getByRole('status').filter({ hasText: 'Try run passed' }).waitFor({ timeout: 45_000 });
+    expect(await page.getByLabel(/^Step \d passed$/).count()).toBe(3);
+
+    await page.getByRole('button', { name: 'Try run', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'Try run failed' }).waitFor({ timeout: 45_000 });
+    await page.getByLabel('Step 4 failed').waitFor();
+    const shot = page.getByRole('img', { name: 'Try-run screenshot for step 4' });
+    await shot.waitFor();
+    await expect.poll(() => shot.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'New test' }).waitFor();
+    expect(await page.getByRole('row', { name: /Draft only/ }).count()).toBe(0);
+  });
+
+  it('rejects a malformed placeholder and keeps the step timeout', async () => {
+    await page.getByRole('button', { name: 'New test' }).click();
+    await page.getByLabel('Title').fill('Timeout kept');
+    await page.getByLabel('Step 1 url').fill('login.html');
+    await addStep(2, 'fill', { target: 'Email', value: '{{ bad name }}' });
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('alert').getByText('Step 2 value: malformed {{…}} placeholder').waitFor();
+
+    await page.getByLabel('Step 2 value').fill('{{email}}');
+    await page.getByLabel('Step timeout (seconds)').fill('500');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('alert').getByText('Step timeout must be between 1 and 120 seconds').waitFor();
+    await page.getByLabel('Step timeout (seconds)').fill('3');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Timeout kept', exact: true }).click();
+    expect(await page.getByLabel('Step timeout (seconds)').inputValue()).toBe('3');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+  });
+
+  it('runs a selection of tests in order', async () => {
+    await page.getByLabel('Select Login works').check();
+    await page.getByLabel('Select Timeout kept').check();
+    const runSelected = page.getByRole('button', { name: 'Run selected (2)' });
+    await runSelected.click();
+    await expect.poll(() => runSelected.isDisabled()).toBe(true);
+    await expect.poll(() => runSelected.isEnabled(), { timeout: 90_000 }).toBe(true);
+
+    await page.getByRole('button', { name: 'Runs for Timeout kept' }).click();
+    await page.getByRole('button', { name: /— passed/ }).first().waitFor();
+    await page.getByRole('button', { name: 'Runs for Login works' }).click();
+    await expect.poll(() => page.getByRole('button', { name: /— passed/ }).count()).toBeGreaterThanOrEqual(2);
+  });
 });

@@ -18,11 +18,18 @@ export function TestsPane({ project }: { project: Project }) {
   const [live, setLive] = useState<LiveRun | null>(null);
   const [generating, setGenerating] = useState(false);
   const [assist, setAssist] = useState<Assist | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const unsaved = useRef(0);
   // Unsaved generated tests live only in the panel, so ask before anything unmounts it.
   const discardOk = () => unsaved.current === 0 || window.confirm('Some generated tests are not saved. Discard them?');
 
-  const reload = () => listTests(db, project.id).then(setTests).catch((e) => setError(messageOf(e)));
+  const reload = () =>
+    listTests(db, project.id)
+      .then((ts) => {
+        setTests(ts);
+        setPicked((p) => new Set([...p].filter((id) => ts.some((t) => t.id === id))));
+      })
+      .catch((e) => setError(messageOf(e)));
 
   useEffect(() => {
     void reload();
@@ -61,7 +68,7 @@ export function TestsPane({ project }: { project: Project }) {
   if (editing) {
     return (
       <TestEditor
-        projectId={project.id}
+        project={project}
         testId={editing === 'new' ? null : editing}
         assist={editing === 'new' ? assist : null}
         onDone={() => {
@@ -98,6 +105,9 @@ export function TestsPane({ project }: { project: Project }) {
             <input type="checkbox" checked={headed} onChange={(e) => setHeaded(e.target.checked)} /> Show browser
           </label>
           <button disabled={running || tests.length === 0} onClick={() => void run(tests.map((t) => t.id))}>Run all</button>
+          <button disabled={running || picked.size === 0} onClick={() => void run(tests.filter((t) => picked.has(t.id)).map((t) => t.id))}>
+            Run selected ({picked.size})
+          </button>
           <button onClick={() => (!generating || discardOk()) && setGenerating((g) => !g)}>Generate with AI</button>
           <button className="primary" onClick={() => edit('new')}>New test</button>
         </div>
@@ -116,6 +126,19 @@ export function TestsPane({ project }: { project: Project }) {
                   <td>{t.status}</td>
                   <td>{t.source}</td>
                   <td className="row">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${t.title}`}
+                      checked={picked.has(t.id)}
+                      onChange={(e) =>
+                        setPicked((p) => {
+                          const next = new Set(p);
+                          if (e.target.checked) next.add(t.id);
+                          else next.delete(t.id);
+                          return next;
+                        })
+                      }
+                    />
                     <button aria-label={`Run ${t.title}`} disabled={running} onClick={() => void run([t.id])}>Run</button>
                     <button aria-label={`Runs for ${t.title}`} onClick={() => void showRuns(t.id)}>Runs</button>
                   </td>

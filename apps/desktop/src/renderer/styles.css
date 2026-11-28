@@ -44,3 +44,4 @@ textarea { width: 100%; resize: vertical; }
 .with-aside { display: grid; grid-template-columns: 1fr 280px; gap: 16px; align-items: start; }
 aside pre.input { white-space: pre-wrap; max-height: 300px; overflow: auto; margin: 0; }
 .palette { display: flex; flex-wrap: wrap; gap: 6px; }
+td .shot { max-width: 240px; }
