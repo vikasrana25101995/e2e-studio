@@ -17,3 +17,4 @@
 - A try run is not stopped when the editor unmounts from outside (project switch, sign-out); its result is dropped and the runner finishes or hits the watchdog.
 - The placeholder check runs only in the editor; AI drafts and recordings are saved without it.
 - Starting a try run during a list run shows Electron's wrapped "Error invoking remote method…" text.
+- The app e2e runs close to Vitest's 60 s per-test limit on a slow machine: one ordered describe means one slow test cascades into the next ones. The try-run test now has 120 s; one unexplained failure of "records a failing run…" was seen once during the flaky runs.
