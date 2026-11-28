@@ -84,3 +84,48 @@ export async function setVariable(db: SupabaseClient, projectId: string, key: st
 export async function deleteVariable(db: SupabaseClient, projectId: string, key: string): Promise<void> {
   await q(db.from('project_variables').delete().eq('project_id', projectId).eq('key', key));
 }
+
+export type RunStatus = 'queued' | 'running' | 'passed' | 'failed';
+export interface RunRow { id: string; status: RunStatus; error: string | null; started_at: string; duration_ms: number | null }
+export interface RunStepRow { index: number; status: 'passed' | 'failed' | 'skipped'; error: string | null; screenshot_path: string | null }
+
+export async function createRun(db: SupabaseClient, testId: string): Promise<string> {
+  const row = await q<{ id: string }>(db.from('runs').insert({ test_id: testId }).select('id').single());
+  return row.id;
+}
+
+export async function updateRun(
+  db: SupabaseClient,
+  id: string,
+  patch: Partial<{ status: RunStatus; error: string | null; heartbeat_at: string; duration_ms: number }>,
+): Promise<void> {
+  // .single() turns an RLS no-op (0 rows) into an error instead of silent success.
+  await q(db.from('runs').update(patch).eq('id', id).select('id').single());
+}
+
+export async function recordSteps(db: SupabaseClient, runId: string, rows: RunStepRow[]): Promise<void> {
+  if (rows.length) await q(db.from('run_steps').insert(rows.map((r) => ({ run_id: runId, ...r }))));
+}
+
+export const listRuns = (db: SupabaseClient, testId: string) =>
+  q<RunRow[]>(
+    db.from('runs').select('id, status, error, started_at, duration_ms').eq('test_id', testId).order('started_at', { ascending: false }).limit(10),
+  );
+
+export const listRunSteps = (db: SupabaseClient, runId: string) =>
+  q<RunStepRow[]>(db.from('run_steps').select('index, status, error, screenshot_path').eq('run_id', runId).order('index'));
+
+export async function uploadScreenshot(db: SupabaseClient, teamId: string, runId: string, index: number, png: Uint8Array): Promise<string> {
+  const path = `${teamId}/${runId}/${index}.png`;
+  const { error } = await db.storage.from('screenshots').upload(path, png, { contentType: 'image/png' });
+  if (error) throw new Error(error.message);
+  return path;
+}
+
+export async function screenshotUrl(db: SupabaseClient, path: string): Promise<string> {
+  const { data, error } = await db.storage.from('screenshots').createSignedUrl(path, 3600);
+  if (error) throw new Error(error.message);
+  return data.signedUrl;
+}
+
+export const failInterruptedRuns = (db: SupabaseClient) => q<number>(db.rpc('fail_interrupted_runs'));

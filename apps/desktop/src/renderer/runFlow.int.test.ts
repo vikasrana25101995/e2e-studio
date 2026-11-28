@@ -1,0 +1,97 @@
+import { createClient } from '@supabase/supabase-js';
+import { describe, expect, it } from 'vitest';
+import type { RunEvent } from '../main/runs.ts';
+import { createProject, createTeam, failInterruptedRuns, getTest, listRuns, listRunSteps, saveTest, screenshotUrl } from './data.ts';
+import { runInApp, type RunnerIpc } from './runFlow.ts';
+
+const PNG = Uint8Array.from(
+  atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='),
+  (c) => c.charCodeAt(0),
+);
+
+async function setup() {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+  const { error } = await db.auth.signUp({ email: `run-${crypto.randomUUID()}@example.com`, password: crypto.randomUUID() });
+  if (error) throw error;
+  const teamId = await createTeam(db, 'Runs');
+  const project = await createProject(db, teamId, 'Web', 'http://127.0.0.1:9/');
+  const id = await saveTest(db, {
+    projectId: project.id,
+    title: 'Three steps',
+    status: 'saved',
+    steps: [
+      { action: 'goto', url: 'login' },
+      { action: 'click', target: 'Login button' },
+      { action: 'expectVisible', target: 'Welcome heading' },
+    ],
+  });
+  return { db, project, test: await getTest(db, id) };
+}
+
+/** Plays back `events` after start() resolves, like main does. */
+function fakeIpc(events: RunEvent[], startError?: string): RunnerIpc & { lastReq?: unknown } {
+  let cb: ((e: RunEvent) => void) | undefined;
+  const ipc: RunnerIpc & { lastReq?: unknown } = {
+    onEvent: (_runId, c) => {
+      cb = c;
+      return () => {
+        cb = undefined;
+      };
+    },
+    start: async (req) => {
+      ipc.lastReq = req;
+      if (startError) throw new Error(startError);
+      setTimeout(() => events.forEach((e) => cb?.(e)), 0);
+    },
+  };
+  return ipc;
+}
+
+describe('runInApp', () => {
+  it('records live steps, uploads the failure screenshot and fills skipped steps', async () => {
+    const { db, project, test } = await setup();
+    const updates: string[] = [];
+    const ipc = fakeIpc([
+      { type: 'step', index: 0, status: 'passed' },
+      { type: 'step', index: 1, status: 'failed', error: 'No element for "Login button"', screenshot: PNG },
+      { type: 'done', status: 'failed', error: 'No element for "Login button"', durationMs: 1234 },
+    ]);
+
+    const live = await runInApp(db, ipc, { project, test, vars: { email: 'qa@example.com' }, headed: false, onUpdate: (r) => updates.push(r.status) });
+
+    expect(ipc.lastReq).toMatchObject({ runId: live.runId, projectId: project.id, baseUrl: project.base_url, vars: { email: 'qa@example.com' }, headed: false });
+    expect(live.status).toBe('failed');
+    expect(live.steps.map((s) => s.status)).toEqual(['passed', 'failed', 'skipped']);
+    expect(live.steps[1].screenshotPath).toBe(`${project.team_id}/${live.runId}/1.png`);
+    expect(updates[0]).toBe('running');
+
+    const [run] = await listRuns(db, test.id);
+    expect(run).toMatchObject({ id: live.runId, status: 'failed', error: 'No element for "Login button"', duration_ms: 1234 });
+    const steps = await listRunSteps(db, live.runId);
+    expect(steps.map((s) => [s.index, s.status])).toEqual([[0, 'passed'], [1, 'failed'], [2, 'skipped']]);
+    expect(steps[1].screenshot_path).toBe(live.steps[1].screenshotPath);
+
+    const res = await fetch(await screenshotUrl(db, steps[1].screenshot_path!));
+    expect(res.status).toBe(200);
+  });
+
+  it('fails the run with the reason when main refuses to start it', async () => {
+    const { db, project, test } = await setup();
+    const live = await runInApp(db, fakeIpc([], 'A run is already in progress'), { project, test, vars: {}, headed: false });
+    expect(live).toMatchObject({ status: 'failed', error: 'A run is already in progress' });
+    expect((await listRuns(db, test.id))[0]).toMatchObject({ status: 'failed', error: 'A run is already in progress' });
+    expect((await listRunSteps(db, live.runId)).map((s) => s.status)).toEqual(['skipped', 'skipped', 'skipped']);
+  });
+
+  it('sweeps the caller’s stale runs as interrupted and leaves fresh ones', async () => {
+    const { db, test } = await setup();
+    const old = new Date(Date.now() - 5 * 60_000).toISOString();
+    await db.from('runs').insert({ test_id: test.id, status: 'running', started_at: old, heartbeat_at: old });
+    await db.from('runs').insert({ test_id: test.id, status: 'running', heartbeat_at: new Date().toISOString() });
+
+    expect(await failInterruptedRuns(db)).toBe(1);
+    const runs = await listRuns(db, test.id);
+    expect(runs.map((r) => r.status).sort()).toEqual(['failed', 'running']);
+    expect(runs.find((r) => r.status === 'failed')?.error).toBe('interrupted');
+  });
+});
