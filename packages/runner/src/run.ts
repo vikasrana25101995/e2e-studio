@@ -33,7 +33,7 @@ export const withTrailingSlash = (u: string) => (u.endsWith('/') ? u : u + '/');
 
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0];
 
-async function launchBrowser(headless: boolean): Promise<Browser> {
+export async function launchBrowser(headless: boolean): Promise<Browser> {
   const channel = process.env.E2E_BROWSER_CHANNEL;
   if (channel) return chromium.launch({ headless, channel });
   try {

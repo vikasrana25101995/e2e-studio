@@ -1,5 +1,6 @@
 import type { TestCase, Vars } from '@e2e-studio/steps';
 import { runTest, type StepResult } from './run.ts';
+import { crawlPage } from './crawl.ts';
 
 export interface WorkerRequest {
   test: TestCase;
@@ -22,5 +23,18 @@ export async function runForWorker(req: WorkerRequest, post: (e: WorkerEvent) =>
   } catch (e) {
     const msg = (e instanceof Error ? e.message : String(e)).split('\n')[0];
     post({ type: 'done', status: 'failed', error: `Runner error: ${msg}`, durationMs: Date.now() - start });
+  }
+}
+
+export interface CrawlRequest { kind: 'crawl'; url: string; headless: boolean }
+export type CrawlEvent = { type: 'crawled'; snapshot: string; elements: string[] } | { type: 'crawlFailed'; error: string };
+
+/** Crawls one page. Never rejects; posts exactly one event. */
+export async function crawlForWorker(req: CrawlRequest, post: (e: CrawlEvent) => void): Promise<void> {
+  try {
+    const r = await crawlPage(req.url, { headless: req.headless });
+    post({ type: 'crawled', ...r });
+  } catch (e) {
+    post({ type: 'crawlFailed', error: (e instanceof Error ? e.message : String(e)).split('\n')[0] });
   }
 }
