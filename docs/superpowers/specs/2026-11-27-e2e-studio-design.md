@@ -126,6 +126,8 @@ Step 2 reads the budget through the `ai_budget` rpc (security invoker, so non-me
 
 Results are saved as `status = draft`. Nothing AI-generated is saved as `saved` without user review. Drafts support "Try run".
 
+The desktop app saves every valid generated test as a draft as soon as the function answers, and keeps any test that fails to save listed with a Retry saving button, so a paid result is never lost. The user reviews a draft in the step editor and presses Save to mark it `saved`. Crawl runs in the runner `utilityProcess` on a fresh browser (no login), on one page, and the snapshot is capped at 100,000 characters.
+
 ### 6.2 Budget exhausted / AI unavailable → manual fallback
 
 On `BUDGET_EXCEEDED` or `AI_UNAVAILABLE` the UI:
@@ -134,7 +136,7 @@ On `BUDGET_EXCEEDED` or `AI_UNAVAILABLE` the UI:
 3. If a crawl was done, shows the element list (role + name) as a palette; clicking an element inserts a step.
 4. Record mode stays fully available (no AI needed).
 
-Settings shows month-to-date usage vs. limit; warning at 80%.
+The Generate panel shows month-to-date usage vs. limit from `ai_budget`, and warns at 80%. A limit of 0 shows "AI is not enabled for this team" with the manual-mode banner, without calling the function.
 
 ### 6.3 Manual step editor
 
@@ -145,6 +147,8 @@ Settings shows month-to-date usage vs. limit; warning at 80%.
 ### 6.4 Record mode
 
 Main spawns `playwright codegen <base_url>` (JavaScript target). On close, the parser maps known patterns (`page.goto`, `getByRole(...).click()`, `.fill()`, `.press()`, `getByText`, `locator`, `expect(...).toBeVisible()` / `toHaveText` / `toHaveURL`) to steps. Unrecognised lines are listed as warnings for manual handling. Result saved as `source = recorded`, `status = draft`.
+
+Main runs Playwright's own `cli.js codegen` as a `utilityProcess`, and falls back to installed Chrome like the runner does. URLs under `base_url` become relative. A fill into a password-like target (password, passcode, passphrase, secret, token, pin, otp) is saved as a `{{name}}` placeholder with a warning, never as the typed text. The codegen output file is deleted after parsing.
 
 ### 6.5 Running tests
 
