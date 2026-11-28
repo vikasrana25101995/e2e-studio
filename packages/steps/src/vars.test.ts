@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { substitute, findMissingVars, substituteStep } from './vars.ts';
+import { substitute, findMissingVars, substituteStep, hasMalformedPlaceholder } from './vars.ts';
 
 describe('vars', () => {
   it('substitute replaces known vars, keeps unknown ones', () => {
@@ -30,5 +30,18 @@ describe('vars', () => {
       target: 'Email',
       value: 'a@b.com',
     });
+  });
+});
+
+describe('hasMalformedPlaceholder', () => {
+  it('accepts plain text and well-formed placeholders', () => {
+    expect(hasMalformedPlaceholder('hello')).toBe(false);
+    expect(hasMalformedPlaceholder('{{email}} and {{ base.path }}')).toBe(false);
+  });
+  it('flags leftovers the {{var}} syntax cannot use', () => {
+    expect(hasMalformedPlaceholder('{{ bad name }}')).toBe(true);
+    expect(hasMalformedPlaceholder('{{}}')).toBe(true);
+    expect(hasMalformedPlaceholder('a}}b')).toBe(true);
+    expect(hasMalformedPlaceholder('{{email')).toBe(true);
   });
 });

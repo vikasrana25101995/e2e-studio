@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, changeAction, emptyStep, fieldsFor, setField, validateSteps } from './stepForm.ts';
+import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTimeout, setField, validateSteps } from './stepForm.ts';
 
 describe('stepForm', () => {
   it('derives the action list from the schema', () => {
@@ -46,5 +46,33 @@ describe('stepForm', () => {
     }
     const good = validateSteps(' Login ', [{ action: 'goto', url: 'login' }]);
     expect(good).toEqual({ ok: true, test: { title: 'Login', steps: [{ action: 'goto', url: 'login' }] } });
+  });
+});
+
+describe('validateSteps placeholders', () => {
+  it('rejects malformed placeholders with the step and field', () => {
+    const r = validateSteps('T', [
+      { action: 'goto', url: 'login' },
+      { action: 'fill', target: 'Email', value: '{{ bad name }}' },
+    ]);
+    expect(r).toEqual({ ok: false, errors: ['Step 2 value: malformed {{…}} placeholder'] });
+  });
+  it('accepts well-formed placeholders', () => {
+    expect(validateSteps('T', [{ action: 'fill', target: 'Email', value: '{{email}}' }]).ok).toBe(true);
+  });
+});
+
+describe('parseTimeout', () => {
+  it('maps blank to the default and seconds to ms', () => {
+    expect(parseTimeout('')).toEqual({ ok: true, ms: null });
+    expect(parseTimeout('  ')).toEqual({ ok: true, ms: null });
+    expect(parseTimeout('2')).toEqual({ ok: true, ms: 2000 });
+    expect(parseTimeout('1.5')).toEqual({ ok: true, ms: 1500 });
+    expect(parseTimeout('120')).toEqual({ ok: true, ms: 120_000 });
+  });
+  it('rejects out-of-range or non-numeric input', () => {
+    for (const raw of ['0', '0.5', '121', 'abc', '-3']) {
+      expect(parseTimeout(raw)).toEqual({ ok: false, error: 'Step timeout must be between 1 and 120 seconds' });
+    }
   });
 });

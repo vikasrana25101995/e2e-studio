@@ -4,6 +4,9 @@ export type Vars = Record<string, string>;
 
 const VAR = /\{\{\s*([\w.-]+)\s*\}\}/g;
 
+/** True when `{{` or `}}` is left after removing every well-formed `{{name}}` (e.g. `{{ a b }}`, `{{}}`). */
+export const hasMalformedPlaceholder = (s: string) => /\{\{|\}\}/.test(s.replace(VAR, ''));
+
 export function substitute(s: string, vars: Vars): string {
   return s.replace(VAR, (match, name: string) => (Object.hasOwn(vars, name) ? vars[name] : match));
 }

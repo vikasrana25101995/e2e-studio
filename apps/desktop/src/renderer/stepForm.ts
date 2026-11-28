@@ -1,4 +1,4 @@
-import { StepSchema, TestCaseSchema, type Step, type TestCase } from '@e2e-studio/steps';
+import { hasMalformedPlaceholder, StepSchema, TestCaseSchema, type Step, type TestCase } from '@e2e-studio/steps';
 
 export type Action = Step['action'];
 export type Field = 'url' | 'target' | 'value' | 'key' | 'ms' | 'name';
@@ -43,6 +43,22 @@ function label(path: PropertyKey[]): string {
 
 export function validateSteps(title: string, steps: Step[]): { ok: true; test: TestCase } | { ok: false; errors: string[] } {
   const r = TestCaseSchema.safeParse({ title: title.trim(), steps });
-  if (r.success) return { ok: true, test: r.data };
-  return { ok: false, errors: r.error.issues.map((i) => (i.path.length ? `${label(i.path)}: ${i.message}` : i.message)) };
+  if (!r.success) {
+    return { ok: false, errors: r.error.issues.map((i) => (i.path.length ? `${label(i.path)}: ${i.message}` : i.message)) };
+  }
+  const bad = r.data.steps.flatMap((s, i) =>
+    Object.entries(s)
+      .filter(([k, v]) => k !== 'action' && typeof v === 'string' && hasMalformedPlaceholder(v))
+      .map(([k]) => `Step ${i + 1} ${k}: malformed {{…}} placeholder`),
+  );
+  return bad.length ? { ok: false, errors: bad } : { ok: true, test: r.data };
+}
+
+const TIMEOUT_ERROR = 'Step timeout must be between 1 and 120 seconds';
+
+/** Editor "Step timeout (seconds)": blank = runner default (10s). */
+export function parseTimeout(raw: string): { ok: true; ms: number | null } | { ok: false; error: string } {
+  if (raw.trim() === '') return { ok: true, ms: null };
+  const s = Number(raw);
+  return Number.isFinite(s) && s >= 1 && s <= 120 ? { ok: true, ms: Math.round(s * 1000) } : { ok: false, error: TIMEOUT_ERROR };
 }
