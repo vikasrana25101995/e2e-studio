@@ -1,5 +1,5 @@
 import type { Step } from './schema.ts';
-import { ROLE_TO_WORD } from './roles.ts';
+import { ROLE_TO_WORD, ROLE_WORDS } from './roles.ts';
 
 // ponytail: regex line parser for codegen's JavaScript target; swap for a TS AST parse if warnings get common.
 const Q = String.raw`'((?:[^'\\]|\\.)*)'`;
@@ -63,15 +63,56 @@ function parseLine(line: string): Step | null {
   return null;
 }
 
-export function parseCodegen(source: string): { steps: Step[]; warnings: string[] } {
+// Codegen's JavaScript-target scaffolding around the recorded lines.
+const BOILERPLATE = [
+  /^$/,
+  /^\/\//,
+  /^const \{ [\w, ]+ \} = require\('playwright'\);$/,
+  /^\(async \(\) => \{$/,
+  /^const browser = await \w+\.launch\(/,
+  /^(headless|channel): .*$/,
+  /^\}\)(\(\))?;$/,
+  /^const context = await browser\.newContext\(/,
+  /^const page = await context\.newPage\(\);$/,
+  /^await (context|browser)\.close\(\);$/,
+];
+
+const SENSITIVE = /password|passcode|passphrase|secret|token|\bpin\b|\botp\b/i;
+
+const withSlash = (u: string) => (u.endsWith('/') ? u : u + '/');
+
+function relative(url: string, baseUrl: string | undefined): string {
+  if (!baseUrl) return url;
+  const base = withSlash(baseUrl);
+  return url.startsWith(base) ? url.slice(base.length) : url;
+}
+
+function slugOf(target: string): string {
+  const words = target.trim().split(/\s+/);
+  if (words.length > 1 && ROLE_WORDS.has(words.at(-1)!.toLowerCase())) words.pop();
+  return words.join(' ').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'secret';
+}
+
+export function parseCodegen(source: string, opts: { baseUrl?: string } = {}): { steps: Step[]; warnings: string[] } {
   const steps: Step[] = [];
   const warnings: string[] = [];
   source.split('\n').forEach((raw, i) => {
     const line = raw.trim();
-    if (!/^await (page|expect)/.test(line)) return;
-    const step = parseLine(line);
+    if (BOILERPLATE.some((re) => re.test(line))) return;
+    const step = /^await (page|expect)/.test(line) ? parseLine(line) : null;
     if (step) steps.push(step);
     else warnings.push(`Line ${i + 1}: ${line}`);
+  });
+
+  steps.forEach((step, i) => {
+    if (step.action === 'goto') step.url = relative(step.url, opts.baseUrl) || './';
+    if (step.action === 'expectUrl') step.value = relative(step.value, opts.baseUrl) || step.value;
+    // Spec §4: secrets never reach Supabase, so a typed password must not survive into the saved test.
+    if (step.action === 'fill' && SENSITIVE.test(step.target) && !/^\{\{\s*[\w.-]+\s*\}\}$/.test(step.value)) {
+      const name = slugOf(step.target);
+      step.value = `{{${name}}}`;
+      warnings.push(`Step ${i + 1}: replaced the typed value for "${step.target}" with {{${name}}}. Add a secret named "${name}" before running.`);
+    }
   });
   return { steps, warnings };
 }

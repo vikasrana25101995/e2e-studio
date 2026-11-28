@@ -26,12 +26,12 @@ const SAMPLE = `const { chromium } = require('playwright');
 })();`;
 
 describe('parseCodegen', () => {
-  it('maps known codegen lines to steps', () => {
+  it('maps known codegen lines to steps and masks typed passwords', () => {
     const { steps } = parseCodegen(SAMPLE);
     expect(steps).toEqual([
       { action: 'goto', url: 'http://localhost:3000/login' },
       { action: 'fill', target: 'Email textbox', value: 'a@b.com' },
-      { action: 'fill', target: 'Password', value: "it's secret" },
+      { action: 'fill', target: 'Password', value: '{{password}}' },
       { action: 'press', key: 'Enter' },
       { action: 'click', target: 'Log in button' },
       { action: 'expectText', target: 'heading', value: 'Welcome' },
@@ -40,10 +40,58 @@ describe('parseCodegen', () => {
     ]);
   });
 
-  it('warns on unsupported lines with line numbers', () => {
+  it('warns on unsupported lines with line numbers, then on masked values', () => {
     const { warnings } = parseCodegen(SAMPLE);
-    expect(warnings).toHaveLength(2);
+    expect(warnings).toHaveLength(3);
     expect(warnings[0]).toMatch(/^Line 14: .*first\(\)/);
     expect(warnings[1]).toMatch(/^Line 15: .*getByPlaceholder/);
+    expect(warnings[2]).toBe(
+      'Step 3: replaced the typed value for "Password" with {{password}}. Add a secret named "password" before running.',
+    );
+  });
+
+  it('warns on non-boilerplate lines that are not page or expect calls', () => {
+    const src = SAMPLE.replace(
+      "  await page.goto('http://localhost:3000/login');",
+      "  page.once('dialog', dialog => {\n    dialog.dismiss().catch(() => {});\n  });\n  await page.goto('http://localhost:3000/login');",
+    );
+    const { warnings } = parseCodegen(src);
+    expect(warnings[0]).toBe("Line 9: page.once('dialog', dialog => {");
+    expect(warnings[1]).toBe('Line 10: dialog.dismiss().catch(() => {});');
+    expect(warnings[2]).toMatch(/^Line 17: .*first\(\)/);
+  });
+
+  it('makes URLs relative to the base URL', () => {
+    const { steps } = parseCodegen(SAMPLE, { baseUrl: 'http://localhost:3000' });
+    expect(steps[0]).toEqual({ action: 'goto', url: 'login' });
+    expect(steps.at(-1)).toEqual({ action: 'expectUrl', value: 'dashboard' });
+  });
+
+  it('keeps other origins absolute and maps the base itself to ./', () => {
+    const src = [
+      "await page.goto('http://localhost:3000/');",
+      "await page.goto('https://other.example/x');",
+      "await expect(page).toHaveURL('http://localhost:3000/');",
+    ].join('\n');
+    expect(parseCodegen(src, { baseUrl: 'http://localhost:3000/' }).steps).toEqual([
+      { action: 'goto', url: './' },
+      { action: 'goto', url: 'https://other.example/x' },
+      { action: 'expectUrl', value: 'http://localhost:3000/' },
+    ]);
+  });
+
+  it('derives the placeholder name from the target and keeps existing placeholders', () => {
+    const src = [
+      "await page.getByRole('textbox', { name: 'Confirm password' }).fill('x');",
+      "await page.getByLabel('API token').fill('{{api_token}}');",
+      "await page.locator('#pin').fill('1234');",
+    ].join('\n');
+    const { steps, warnings } = parseCodegen(src);
+    expect(steps).toEqual([
+      { action: 'fill', target: 'Confirm password textbox', value: '{{confirm_password}}' },
+      { action: 'fill', target: 'API token', value: '{{api_token}}' },
+      { action: 'fill', target: '#pin', value: '{{pin}}' },
+    ]);
+    expect(warnings).toHaveLength(2);
   });
 });
