@@ -1,0 +1,74 @@
+import { EventEmitter } from 'node:events';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const children: (EventEmitter & { postMessage: ReturnType<typeof vi.fn>; kill: ReturnType<typeof vi.fn> })[] = [];
+vi.mock('electron', () => ({
+  utilityProcess: {
+    fork: () => {
+      const c = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() });
+      children.push(c);
+      return c;
+    },
+  },
+}));
+
+import { createRunHost } from './runs.ts';
+
+const req = (n: number) => ({
+  runId: `0b7d6b3e-4a1f-4c2e-9d5a-1f2e3d4c5b6${n}`,
+  projectId: '1c8e7c4f-5b2a-4d3f-8e6b-2a3b4c5d6e7f',
+  test: { title: 'T', steps: [{ action: 'goto', url: 'login' }] },
+  baseUrl: 'http://127.0.0.1:3000/',
+  vars: {},
+  headed: false,
+});
+const done = { type: 'done', status: 'passed', durationMs: 5 };
+
+let sender: { isDestroyed: () => boolean; send: ReturnType<typeof vi.fn> };
+let host: ReturnType<typeof createRunHost>;
+const start = (n: number) => host.start(sender as never, req(n));
+
+beforeEach(() => {
+  children.length = 0;
+  sender = { isDestroyed: () => false, send: vi.fn() };
+  host = createRunHost({ runnerPath: 'r', runsDir: '/tmp/runs', getSecrets: () => ({ password: 'hunter2' }) });
+});
+
+describe('createRunHost', () => {
+  it("keeps run B active when run A's child exits late", () => {
+    start(1);
+    children[0].emit('message', done);
+    start(2);
+    children[0].emit('exit', 0);
+    expect(() => start(3)).toThrow('A run is already in progress');
+  });
+
+  it('reports a crash when the child exits without done', () => {
+    start(1);
+    children[0].emit('exit', 7);
+    expect(sender.send).toHaveBeenCalledWith('runs:event', req(1).runId, {
+      type: 'done',
+      status: 'failed',
+      error: 'Runner crashed (exit code 7)',
+      durationMs: 0,
+    });
+    expect(() => start(2)).not.toThrow();
+  });
+
+  it('ignores messages after the first done', () => {
+    start(1);
+    children[0].emit('message', done);
+    children[0].emit('message', { ...done, status: 'failed' });
+    children[0].emit('exit', 0);
+    expect(sender.send).toHaveBeenCalledTimes(1);
+  });
+
+  it('redacts secrets in step and done errors', () => {
+    start(1);
+    children[0].emit('message', { type: 'step', step: { index: 0, status: 'failed', error: 'bad hunter2' } });
+    children[0].emit('message', { ...done, status: 'failed', error: 'hunter2 again' });
+    const events = sender.send.mock.calls.map((c) => c[2]);
+    expect(events[0].error).toBe('bad ***');
+    expect(events[1].error).toBe('*** again');
+  });
+});

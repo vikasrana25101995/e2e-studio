@@ -19,6 +19,8 @@ describe('RunRequestSchema', () => {
     ['bad run id', { runId: 'nope' }],
     ['invalid step', { test: { title: 'T', steps: [{ action: 'explode' }] } }],
     ['non-string var', { vars: { n: 1 } }],
+    ['__proto__ var key', { vars: JSON.parse('{"__proto__":"x"}') }],
+    ['var key with a space', { vars: { 'bad key': 'x' } }],
   ])('rejects %s', (_name, patch) => {
     expect(() => RunRequestSchema.parse({ ...valid, ...patch })).toThrow();
   });

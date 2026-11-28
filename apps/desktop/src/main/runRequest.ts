@@ -7,7 +7,11 @@ export const RunRequestSchema = z.object({
   projectId: z.uuid(),
   test: TestCaseSchema,
   baseUrl: z.url({ protocol: /^https?$/ }),
-  vars: z.record(z.string(), z.string()),
+  vars: z
+    // zod's record drops an own `__proto__` key silently, so reject it on the raw input first.
+    .unknown()
+    .refine((v) => typeof v !== 'object' || v === null || !Object.keys(v).some((k) => ['__proto__', 'constructor', 'prototype'].includes(k)))
+    .pipe(z.record(z.string().max(128).regex(/^[A-Za-z0-9_.-]+$/), z.string())),
   headed: z.boolean(),
 });
 export type RunRequest = z.infer<typeof RunRequestSchema>;
