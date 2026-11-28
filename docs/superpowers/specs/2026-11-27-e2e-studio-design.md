@@ -64,7 +64,7 @@ supabase/              migrations (tables + RLS), functions/generate-tests, test
 | `team_members` | team_id, user_id, role (`owner` \| `member`) |
 | `projects` | id, team_id, name, base_url |
 | `project_variables` | project_id, key, value (non-secret only) |
-| `tests` | id, project_id, title, steps jsonb, source (`ai` \| `manual` \| `recorded`), status (`draft` \| `saved`), created_by, updated_at |
+| `tests` | id, project_id, title, steps jsonb, `timeout_ms` (null = 10s default, else 1000–120000), source (`ai` \| `manual` \| `recorded`), status (`draft` \| `saved`), created_by, updated_at |
 | `runs` | id, test_id, status (`queued` \| `running` \| `passed` \| `failed`), error, started_by, started_at, heartbeat_at, duration_ms |
 | `run_steps` | run_id, index, status (`passed` \| `failed` \| `skipped`), error, screenshot_path |
 | `ai_usage` | id, team_id, user_id, input_tokens, output_tokens, at |
@@ -141,7 +141,7 @@ The Generate panel shows month-to-date usage vs. limit from `ai_budget`, and war
 ### 6.3 Manual step editor
 
 - Table of steps: Action (dropdown) | Target | Value; reorder up/down; delete. Fields shown per action are derived from the Zod schema.
-- "Run till here" runs steps 1..n in a headed browser.
+- "Run till here" runs steps 1..n, and "Try run" runs all steps, of the unsaved editor contents. Both go through the same runner, headed by default. They write nothing to Supabase: there is no run row and no upload, and the failure screenshot is shown locally; the editor is locked while a try run is in progress. Steps with a malformed `{{…}}` placeholder are rejected before saving or running.
 - Variables panel: project variables (Supabase) and secret variables (local `safeStorage`).
 
 ### 6.4 Record mode
@@ -163,6 +163,8 @@ UI: step events over IPC → live ✓ / ✗ (Realtime view for teammates: deferr
 ```
 
 - Run one test, all tests in a project, or a selection. Tests run sequentially. Runs and run steps are writable only by the user who started them (RLS); teammates can read them.
+
+Each test may set a step timeout (1–120 s; default 10 s). Main kills a runner that has not finished within Σ(2 × timeout per step, or the wait's ms) + 60 s and records `Run timed out after Ns`.
 - Report view: per-step status, error, failure screenshot, run history per test.
 - Runner also exposes a CLI (`npx tsx packages/runner/cli.ts --test <id>`) for debugging.
 
@@ -173,7 +175,7 @@ UI: step events over IPC → live ✓ / ✗ (Realtime view for teammates: deferr
 | AI | Invalid output | One retry; then partial results + rejected list |
 | AI | Budget / key / 429 / network | `BUDGET_EXCEEDED` / `AI_UNAVAILABLE` → manual fallback |
 | Run | Target not found | Error lists locators tried + screenshot |
-| Run | Step timeout | Timeout error; per-test timeout setting |
+| Run | Step timeout | Timeout error; per-test step timeout setting; main-side watchdog kills a stuck runner |
 | Run | Missing variable | Fail in pre-flight, browser not launched |
 | Runner | Crash / Chromium launch failure | Main catches process `exit` → `failed: runner crashed`; missing browser → "Download browser" action |
 | Runner | App quit mid-run | On startup, own `running` runs with heartbeat > 60s old → `failed: interrupted` |
