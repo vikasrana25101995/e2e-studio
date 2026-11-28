@@ -44,3 +44,15 @@ describe('redact', () => {
     expect(redact(undefined, { password: 'x' })).toBeUndefined();
   });
 });
+
+describe('RunRequestSchema timeoutMs', () => {
+  it('accepts no timeout or 1000–120000 ms', () => {
+    expect(RunRequestSchema.safeParse(valid).success).toBe(true);
+    expect(RunRequestSchema.safeParse({ ...valid, timeoutMs: 2000 }).success).toBe(true);
+  });
+  it('rejects out-of-range or fractional timeouts', () => {
+    for (const timeoutMs of [999, 120_001, 1500.5]) {
+      expect(RunRequestSchema.safeParse({ ...valid, timeoutMs }).success).toBe(false);
+    }
+  });
+});

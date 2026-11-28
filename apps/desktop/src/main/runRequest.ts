@@ -13,6 +13,7 @@ export const RunRequestSchema = z.object({
     .refine((v) => typeof v !== 'object' || v === null || !Object.keys(v).some((k) => ['__proto__', 'constructor', 'prototype'].includes(k)))
     .pipe(z.record(z.string().max(128).regex(/^[A-Za-z0-9_.-]+$/), z.string())),
   headed: z.boolean(),
+  timeoutMs: z.number().int().min(1000).max(120_000).optional(),
 });
 export type RunRequest = z.infer<typeof RunRequestSchema>;
 

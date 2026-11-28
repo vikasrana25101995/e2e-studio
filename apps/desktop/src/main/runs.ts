@@ -61,6 +61,7 @@ export function createRunHost(opts: HostOptions) {
           baseUrl: req.baseUrl,
           vars: mergeVars(req.vars, secrets),
           headless: !req.headed,
+          timeoutMs: req.timeoutMs,
           outDir: join(opts.runsDir, req.runId),
         };
         child.postMessage(work);

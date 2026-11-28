@@ -65,7 +65,7 @@ export async function runInApp(db: SupabaseClient, ipc: RunnerIpc, p: RunParams)
 
     let end: Done;
     try {
-      await ipc.start({ runId, projectId: p.project.id, test: { title: p.test.title, steps: p.test.steps }, baseUrl: p.project.base_url, vars: p.vars, headed: p.headed });
+      await ipc.start({ runId, projectId: p.project.id, test: { title: p.test.title, steps: p.test.steps }, baseUrl: p.project.base_url, vars: p.vars, headed: p.headed, timeoutMs: p.test.timeout_ms ?? undefined });
       end = await done;
     } catch (e) {
       end = { type: 'done', status: 'failed', error: messageOf(e), durationMs: 0 };

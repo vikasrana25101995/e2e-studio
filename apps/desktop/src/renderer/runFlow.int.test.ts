@@ -59,7 +59,7 @@ describe('runInApp', () => {
 
     const live = await runInApp(db, ipc, { project, test, vars: { email: 'qa@example.com' }, headed: false, onUpdate: (r) => updates.push(r.status) });
 
-    expect(ipc.lastReq).toMatchObject({ runId: live.runId, projectId: project.id, baseUrl: project.base_url, vars: { email: 'qa@example.com' }, headed: false });
+    expect(ipc.lastReq).toMatchObject({ runId: live.runId, projectId: project.id, baseUrl: project.base_url, vars: { email: 'qa@example.com' }, headed: false, timeoutMs: undefined });
     expect(live.status).toBe('failed');
     expect(live.steps.map((s) => s.status)).toEqual(['passed', 'failed', 'skipped']);
     expect(live.steps[1].screenshotPath).toBe(`${project.team_id}/${live.runId}/1.png`);
@@ -73,6 +73,13 @@ describe('runInApp', () => {
 
     const res = await fetch(await screenshotUrl(db, steps[1].screenshot_path!));
     expect(res.status).toBe(200);
+  });
+
+  it('sends the test step timeout to the runner', async () => {
+    const { db, project, test } = await setup();
+    const ipc = fakeIpc([{ type: 'done', status: 'passed', durationMs: 1 }]);
+    await runInApp(db, ipc, { project, test: { ...test, timeout_ms: 3000 }, vars: {}, headed: false });
+    expect(ipc.lastReq).toMatchObject({ timeoutMs: 3000 });
   });
 
   it('fails the run with the reason when main refuses to start it', async () => {

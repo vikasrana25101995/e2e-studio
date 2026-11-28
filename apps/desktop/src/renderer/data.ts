@@ -43,7 +43,7 @@ export interface TestSummary {
   source: 'ai' | 'manual' | 'recorded';
   updated_at: string;
 }
-export interface TestRow extends TestSummary { project_id: string; steps: Step[] }
+export interface TestRow extends TestSummary { project_id: string; steps: Step[]; timeout_ms: number | null }
 export interface SaveTestInput {
   id?: string;
   projectId: string;
@@ -52,6 +52,8 @@ export interface SaveTestInput {
   status: 'draft' | 'saved';
   /** Insert only; an update never changes where a test came from. */
   source?: TestSummary['source'];
+  /** Step timeout in ms; null = default. Left out on update = unchanged. */
+  timeoutMs?: number | null;
 }
 
 export const listTests = (db: SupabaseClient, projectId: string) =>
@@ -60,17 +62,17 @@ export const listTests = (db: SupabaseClient, projectId: string) =>
   );
 
 export const getTest = (db: SupabaseClient, id: string) =>
-  q<TestRow>(db.from('tests').select('id, project_id, title, status, source, updated_at, steps').eq('id', id).single());
+  q<TestRow>(db.from('tests').select('id, project_id, title, status, source, updated_at, steps, timeout_ms').eq('id', id).single());
 
 export async function saveTest(db: SupabaseClient, input: SaveTestInput): Promise<string> {
   const test = TestCaseSchema.parse({ title: input.title, steps: input.steps });
   if (input.id) {
-    await q(db.from('tests').update({ title: test.title, steps: test.steps, status: input.status }).eq('id', input.id).select('id').single());
+    await q(db.from('tests').update({ title: test.title, steps: test.steps, status: input.status, ...(input.timeoutMs !== undefined && { timeout_ms: input.timeoutMs }) }).eq('id', input.id).select('id').single());
     return input.id;
   }
   const row = await q<{ id: string }>(
     db.from('tests')
-      .insert({ project_id: input.projectId, title: test.title, steps: test.steps, status: input.status, source: input.source ?? 'manual' })
+      .insert({ project_id: input.projectId, title: test.title, steps: test.steps, status: input.status, source: input.source ?? 'manual', timeout_ms: input.timeoutMs ?? null })
       .select('id')
       .single(),
   );

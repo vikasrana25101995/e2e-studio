@@ -8,6 +8,7 @@ export interface WorkerRequest {
   vars: Vars;
   headless: boolean;
   outDir: string;
+  timeoutMs?: number;
 }
 
 export type WorkerEvent =

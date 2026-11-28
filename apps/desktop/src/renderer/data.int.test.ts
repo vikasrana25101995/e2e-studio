@@ -116,6 +116,16 @@ describe('test cases', () => {
     await deleteTest(db, id);
     expect(await listTests(db, projectId)).toEqual([]);
   });
+
+  it('stores a step timeout and keeps it when an update leaves it out', async () => {
+    const { db, projectId } = await project();
+    const id = await saveTest(db, { projectId, title: 'T', steps: [{ action: 'goto', url: 'a' }], status: 'draft', timeoutMs: 5000 });
+    expect((await getTest(db, id)).timeout_ms).toBe(5000);
+    await saveTest(db, { id, projectId, title: 'T2', steps: [{ action: 'goto', url: 'a' }], status: 'saved' });
+    expect((await getTest(db, id)).timeout_ms).toBe(5000);
+    await saveTest(db, { id, projectId, title: 'T3', steps: [{ action: 'goto', url: 'a' }], status: 'saved', timeoutMs: null });
+    expect((await getTest(db, id)).timeout_ms).toBeNull();
+  });
 });
 
 describe('project variables', () => {
