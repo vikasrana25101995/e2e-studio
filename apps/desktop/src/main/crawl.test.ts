@@ -1,10 +1,16 @@
 import { EventEmitter } from 'node:events';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+let forkError: Error | undefined;
 const children: (EventEmitter & { postMessage: ReturnType<typeof vi.fn>; kill: ReturnType<typeof vi.fn> })[] = [];
 vi.mock('electron', () => ({
   utilityProcess: {
     fork: () => {
+      if (forkError) {
+        const e = forkError;
+        forkError = undefined;
+        throw e;
+      }
       const c = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() });
       children.push(c);
       return c;
@@ -48,6 +54,15 @@ describe('createCrawlHost', () => {
     const b = host.crawl(req);
     children[1].emit('exit', 3);
     await expect(b).rejects.toThrow('Crawler crashed (exit code 3)');
+  });
+
+  it('resets the in-progress flag when fork throws', async () => {
+    const host = createCrawlHost({ runnerPath: 'r' });
+    forkError = new Error('fork failed');
+    await expect(host.crawl(req)).rejects.toThrow('fork failed');
+    const b = host.crawl(req);
+    children[0].emit('message', { type: 'crawled', snapshot: '', elements: [] });
+    await expect(b).resolves.toEqual({ snapshot: '', elements: [] });
   });
 
   it('allows one crawl at a time and times out', async () => {

@@ -21,7 +21,14 @@ export function createCrawlHost(opts: { runnerPath: string; timeoutMs?: number }
       active = true;
       return new Promise<CrawlResult>((resolve, reject) => {
         let settled = false;
-        const child = utilityProcess.fork(opts.runnerPath, [], { serviceName: 'E2E crawler' });
+        let child: ReturnType<typeof utilityProcess.fork>;
+        try {
+          child = utilityProcess.fork(opts.runnerPath, [], { serviceName: 'E2E crawler' });
+        } catch (err) {
+          active = false;
+          reject(err);
+          return;
+        }
         const settle = (fn: () => void) => {
           if (settled) return;
           settled = true;
