@@ -21,3 +21,10 @@
 
 ## Local dev
 - After editing `packages/steps` while `supabase start` is running, the local edge runtime can serve a stale copy (BOOT_ERROR, then AI_UNAVAILABLE). Run `docker restart supabase_edge_runtime_e2e-studio`.
+
+## From the final review (parked)
+- The recorder kills codegen early on any stderr line matching `/Executable doesn't exist|does not support/i`; narrow it to "Executable doesn't exist" if a harmless warning ever matches.
+- "Retry saving" can save a test twice if `saveDrafts` throws (not just returns failures) partway through a multi-source retry.
+- Switching project or tab drops unsaved generated tests without the discard confirm.
+- The `card` mask word is unanchored ("Discard", "Scorecard" get masked, with a warning): safe but noisy.
+- No renderer test covers the failed-save / confirm / retry paths.
