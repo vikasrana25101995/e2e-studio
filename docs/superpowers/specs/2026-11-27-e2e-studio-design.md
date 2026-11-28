@@ -148,7 +148,7 @@ The Generate panel shows month-to-date usage vs. limit from `ai_budget`, and war
 
 Main spawns `playwright codegen <base_url>` (JavaScript target). On close, the parser maps known patterns (`page.goto`, `getByRole(...).click()`, `.fill()`, `.press()`, `getByText`, `locator`, `expect(...).toBeVisible()` / `toHaveText` / `toHaveURL`) to steps. Unrecognised lines are listed as warnings for manual handling. Result saved as `source = recorded`, `status = draft`.
 
-Main runs Playwright's own `cli.js codegen` as a `utilityProcess`, and falls back to installed Chrome like the runner does. URLs under `base_url` become relative. A fill into a password-like target (password, passcode, passphrase, secret, token, pin, otp) is saved as a `{{name}}` placeholder with a warning, never as the typed text. The codegen output file is deleted after parsing.
+Main runs Playwright's own `cli.js codegen` as a `utilityProcess`, and falls back to installed Chrome like the runner does. URLs under `base_url` become relative. A fill into a password-like target (password, passcode, passphrase, secret, token, pin, otp, key, api key, cvc, cvv, card, ssn) is saved as a `{{name}}` placeholder with a warning, never as the typed text. The codegen output file is deleted after parsing.
 
 ### 6.5 Running tests
 

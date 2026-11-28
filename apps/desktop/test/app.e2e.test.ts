@@ -44,7 +44,7 @@ beforeAll(async () => {
       '})();',
     ].join('\n'),
   );
-  const { E2E_RENDERER_URL: _ignored, ...env } = process.env;
+  const { E2E_RENDERER_URL: _ignored, SUPABASE_SERVICE_ROLE_KEY: _svc, ...env } = process.env;
   app = await electron.launch({ args: [appDir], env: { ...env, E2E_USER_DATA: userData, E2E_RECORD_FIXTURE: recordFixture } as Record<string, string> });
   page = await app.firstWindow();
 });

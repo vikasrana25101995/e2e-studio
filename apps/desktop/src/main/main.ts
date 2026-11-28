@@ -73,7 +73,7 @@ app.whenReady().then(() => {
   const crawler = createCrawlHost({ runnerPath: join(__dirname, 'runner.cjs') });
   const recorder = createRecordHost({
     // playwright's package exports do not expose cli.js; resolve it next to its package.json.
-    cliPath: join(dirname(require.resolve('playwright/package.json')), 'cli.js'),
+    cliPath: () => join(dirname(require.resolve('playwright/package.json')), 'cli.js'),
     tmpDir: app.getPath('temp'),
     fixture: !app.isPackaged ? process.env.E2E_RECORD_FIXTURE : undefined,
   });

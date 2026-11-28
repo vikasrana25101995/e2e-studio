@@ -1,4 +1,5 @@
 import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
+import { z } from 'zod';
 import { TestCaseSchema, type Step, type TestCase } from '@e2e-studio/steps';
 
 export interface Team { id: string; name: string; monthly_token_limit: number }
@@ -165,9 +166,15 @@ export class AiError extends Error {
   }
 }
 
+const GenerateReplySchema = z.object({ tests: z.array(z.unknown()), rejected: z.array(z.unknown()) });
+
 export async function generateTests(db: SupabaseClient, teamId: string, input: AiInput): Promise<{ tests: TestCase[]; rejected: Rejected[] }> {
   const { data, error } = await db.functions.invoke('generate-tests', { body: { teamId, input } });
-  if (!error) return data as { tests: TestCase[]; rejected: Rejected[] };
+  if (!error) {
+    const ok = GenerateReplySchema.safeParse(data);
+    if (ok.success) return data as { tests: TestCase[]; rejected: Rejected[] };
+    throw new AiError('AI_UNAVAILABLE', 'AI service unavailable');
+  }
   if (error instanceof FunctionsHttpError) {
     const body = await (error.context as Response).json().catch(() => null);
     const e = body?.error as { code?: unknown; message?: unknown } | undefined;

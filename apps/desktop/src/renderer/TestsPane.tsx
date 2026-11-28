@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Step } from '@e2e-studio/steps';
 import { deleteTest, getTest, listTests, listVariables, saveTest, type Project, type TestRow, type TestSummary } from './data.ts';
 import { GeneratePanel, type Assist } from './GeneratePanel.tsx';
@@ -19,6 +19,9 @@ export function TestsPane({ project }: { project: Project }) {
   const [live, setLive] = useState<LiveRun | null>(null);
   const [generating, setGenerating] = useState(false);
   const [assist, setAssist] = useState<Assist | null>(null);
+  const unsaved = useRef(0);
+  // Unsaved generated tests live only in the panel, so ask before anything unmounts it.
+  const discardOk = () => unsaved.current === 0 || window.confirm('Some generated tests are not saved. Discard them?');
 
   const reload = () => listTests(db, project.id).then(setTests).catch((e) => setError(messageOf(e)));
 
@@ -54,6 +57,8 @@ export function TestsPane({ project }: { project: Project }) {
     }
   }
 
+  const edit = (id: string | 'new') => discardOk() && setEditing(id);
+
   if (editing) {
     return (
       <TestEditor
@@ -73,14 +78,17 @@ export function TestsPane({ project }: { project: Project }) {
     <>
       {generating && (
         <GeneratePanel
+          key={project.id}
+          onUnsaved={(n) => (unsaved.current = n)}
           project={project}
           onSaved={() => void reload()}
           onManual={(a) => {
+            if (!discardOk()) return;
             setAssist(a);
             setGenerating(false);
             setEditing('new');
           }}
-          onClose={() => setGenerating(false)}
+          onClose={() => discardOk() && setGenerating(false)}
         />
       )}
       <section>
@@ -91,8 +99,8 @@ export function TestsPane({ project }: { project: Project }) {
             <input type="checkbox" checked={headed} onChange={(e) => setHeaded(e.target.checked)} /> Show browser
           </label>
           <button disabled={running || tests.length === 0} onClick={() => void run(tests.map((t) => t.id))}>Run all</button>
-          <button onClick={() => setGenerating((g) => !g)}>Generate with AI</button>
-          <button className="primary" onClick={() => setEditing('new')}>New test</button>
+          <button onClick={() => (!generating || discardOk()) && setGenerating((g) => !g)}>Generate with AI</button>
+          <button className="primary" onClick={() => edit('new')}>New test</button>
         </div>
         {error && <p role="alert" className="error">{error}</p>}
         {tests.length === 0 ? (
@@ -105,7 +113,7 @@ export function TestsPane({ project }: { project: Project }) {
             <tbody>
               {tests.map((t) => (
                 <tr key={t.id}>
-                  <td><button className="link" onClick={() => setEditing(t.id)}>{t.title}</button></td>
+                  <td><button className="link" onClick={() => edit(t.id)}>{t.title}</button></td>
                   <td>{t.status}</td>
                   <td>{t.source}</td>
                   <td className="row">

@@ -11,7 +11,7 @@
 - The packaged build must ship Playwright's `cli.js` and a browser for record mode (same packaging item as the runner).
 
 ## Minors
-- Password masking is a name heuristic. A secret typed into a field without a password-like name is saved as typed; the user sees every recorded value in the editor before pressing Save.
+- Password masking is a name heuristic. A secret typed into a field without a password-like name is saved as typed; the draft is saved to Supabase right after recording, before the user sees it in the editor. Only fills into targets whose name matches password, passcode, passphrase, secret, token, pin, otp, key, api key, cvc, cvv, card or ssn are masked; the Recording tab shows the text sent to the AI.
 - `locator.press('Enter')` still becomes a page-level press (Plan 1 m5, a spec limitation).
 - `check` still maps to click, `exact` is dropped, and `toHaveText` / `toContainText` both map to `expectText` (Plan 1 T3).
 - A crawl snapshot over 100,000 characters is cut off, not summarised.

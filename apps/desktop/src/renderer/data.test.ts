@@ -16,6 +16,12 @@ describe('generateTests', () => {
     expect(invoke).toHaveBeenCalledWith('generate-tests', { body: { teamId: 'team-1', input } });
   });
 
+  it('maps a malformed 200 body to AI_UNAVAILABLE', async () => {
+    for (const data of [null, {}, { tests: 'x', rejected: [] }, { tests: [] }]) {
+      await expect(generateTests(fakeDb({ data, error: null }).db, 't', input)).rejects.toMatchObject({ code: 'AI_UNAVAILABLE', message: 'AI service unavailable' });
+    }
+  });
+
   it("throws AiError with the server's code and message", async () => {
     const res = new Response(JSON.stringify({ error: { code: 'BUDGET_EXCEEDED', message: 'Monthly AI token limit reached (10/10)' } }), { status: 402 });
     const { db } = fakeDb({ data: null, error: new FunctionsHttpError(res) });

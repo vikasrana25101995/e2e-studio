@@ -17,9 +17,11 @@ const KINDS: { kind: AiInputKind; label: string }[] = [
 const FALLBACK = new Set(['BUDGET_EXCEEDED', 'AI_UNAVAILABLE']);
 const EMPTY: Record<AiInputKind, string> = { description: '', crawl: '', doc: '', recording: '' };
 
-interface Result { saved: number; rejected: Rejected[]; warnings: string[]; failed: { test: TestCase; error: string }[]; source: 'ai' | 'recorded' }
+type Source = 'ai' | 'recorded';
+interface Result { saved: number; rejected: Rejected[]; warnings: string[]; failed: { test: TestCase; error: string; source: Source }[] }
+const MAX_INPUT = 100_000;
 
-export function GeneratePanel(props: { project: Project; onSaved: () => void; onManual: (a: Assist) => void; onClose: () => void }) {
+export function GeneratePanel(props: { project: Project; onSaved: () => void; onManual: (a: Assist) => void; onClose: () => void; onUnsaved: (n: number) => void }) {
   const { project } = props;
   const [kind, setKind] = useState<AiInputKind>('description');
   const [texts, setTexts] = useState(EMPTY);
@@ -39,6 +41,13 @@ export function GeneratePanel(props: { project: Project; onSaved: () => void; on
     void loadBudget();
   }, [project.team_id]);
 
+  // The parent confirms before anything drops the panel while paid/recorded tests are still unsaved.
+  const unsaved = result?.failed.length ?? 0;
+  useEffect(() => {
+    props.onUnsaved(unsaved);
+  }, [unsaved]);
+  useEffect(() => () => props.onUnsaved(0), []);
+
   const aiOff = budget?.limit === 0;
   const reason = aiOff ? 'AI is not enabled for this team.' : unavailable;
 
@@ -46,7 +55,8 @@ export function GeneratePanel(props: { project: Project; onSaved: () => void; on
     if (busy) return;
     setBusy(label);
     setError(null);
-    setResult(null);
+    // Keep unsaved tests (they hold paid or recorded steps) until they are saved.
+    setResult((r) => (r && r.failed.length ? { saved: 0, rejected: [], warnings: [], failed: r.failed } : null));
     try {
       await fn();
     } catch (e) {
@@ -58,17 +68,26 @@ export function GeneratePanel(props: { project: Project; onSaved: () => void; on
   }
 
   // Failed saves stay in state (with their steps) so "Retry saving" never loses a paid or recorded result.
-  async function persist(tests: TestCase[], source: 'ai' | 'recorded', base: { saved: number; rejected: Rejected[]; warnings: string[] }) {
+  async function persist(tests: TestCase[], source: Source, base: { saved: number; rejected: Rejected[]; warnings: string[] }) {
     const r = await saveDrafts(db, project.id, tests, source);
-    setResult({ ...base, saved: base.saved + r.saved, failed: r.failed, source });
+    setResult({ ...base, saved: base.saved + r.saved, failed: [...(result?.failed ?? []), ...r.failed.map((f) => ({ ...f, source }))] });
     props.onSaved();
   }
 
   const retry = () =>
     act('Saving…', async () => {
       if (!result) return;
-      const { failed, ...rest } = result;
-      await persist(failed.map((f) => f.test), result.source, rest);
+      let saved = result.saved;
+      const failed: Result['failed'] = [];
+      for (const source of ['ai', 'recorded'] as const) {
+        const tests = result.failed.filter((f) => f.source === source).map((f) => f.test);
+        if (!tests.length) continue;
+        const r = await saveDrafts(db, project.id, tests, source);
+        saved += r.saved;
+        failed.push(...r.failed.map((f) => ({ ...f, source })));
+      }
+      setResult({ ...result, saved, failed });
+      props.onSaved();
     });
 
   const crawl = () =>
@@ -89,6 +108,7 @@ export function GeneratePanel(props: { project: Project; onSaved: () => void; on
 
   const generate = () =>
     act('Generating…', async () => {
+      if (text.length > MAX_INPUT) throw new Error('Input is too long (max 100,000 characters).');
       const r = await generateTests(db, project.team_id, { kind, text, baseUrl: project.base_url });
       setUnavailable(null);
       await persist(r.tests, 'ai', { saved: 0, rejected: r.rejected, warnings: [] });
@@ -154,10 +174,19 @@ export function GeneratePanel(props: { project: Project; onSaved: () => void; on
         </>
       )}
       {kind === 'recording' && (
-        <div className="row">
-          <button disabled={!!busy} onClick={() => void record()}>Record</button>
-          <span className="muted">Recording works without AI.</span>
-        </div>
+        <>
+          <div className="row">
+            <button disabled={!!busy} onClick={() => void record()}>Record</button>
+            <span className="muted">Recording works without AI.</span>
+          </div>
+          {text && (
+            <>
+              <h3>Recorded steps</h3>
+              <pre aria-label="Recorded steps">{text}</pre>
+              <p className="muted">"Add assertions with AI" sends this text to the AI.</p>
+            </>
+          )}
+        </>
       )}
       <div className="row">
         <button className="primary" disabled={!!busy || aiOff || !text.trim()} onClick={() => void generate()}>

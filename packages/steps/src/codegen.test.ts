@@ -50,6 +50,15 @@ describe('parseCodegen', () => {
     );
   });
 
+  it('masks key, card and cvc style targets but not ordinary fields', () => {
+    const src = (label: string) => `await page.getByLabel('${label}').fill('x');`;
+    const fill = (label: string) => parseCodegen(src(label)).steps[0];
+    expect(fill('API key')).toEqual({ action: 'fill', target: 'API key', value: '{{api_key}}' });
+    expect(fill('Card number')).toEqual({ action: 'fill', target: 'Card number', value: '{{card_number}}' });
+    expect(fill('CVC')).toEqual({ action: 'fill', target: 'CVC', value: '{{cvc}}' });
+    expect(fill('Shipping address')).toEqual({ action: 'fill', target: 'Shipping address', value: 'x' });
+  });
+
   it('warns on non-boilerplate lines that are not page or expect calls', () => {
     const src = SAMPLE.replace(
       "  await page.goto('http://localhost:3000/login');",

@@ -77,7 +77,7 @@ const BOILERPLATE = [
   /^await (context|browser)\.close\(\);$/,
 ];
 
-const SENSITIVE = /password|passcode|passphrase|secret|token|\bpin\b|\botp\b/i;
+const SENSITIVE = /password|passcode|passphrase|secret|token|\bpin\b|\botp\b|\bkey\b|api[-_ ]?key|cvc|cvv|card|\bssn\b/i;
 
 const withSlash = (u: string) => (u.endsWith('/') ? u : u + '/');
 

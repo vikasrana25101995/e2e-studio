@@ -45,7 +45,7 @@ describe('codegenArgs', () => {
 
 describe('createRecordHost', () => {
   it('parses the recording relative to the base URL, masks passwords and removes the temp file', async () => {
-    const host = createRecordHost({ cliPath: 'cli.js', tmpDir });
+    const host = createRecordHost({ cliPath: () => 'cli.js', tmpDir });
     const p = host.record({ baseUrl: 'http://127.0.0.1:3000/' });
     const c = await nextChild(1);
     await writeFile(outFile(c), SOURCE);
@@ -60,7 +60,7 @@ describe('createRecordHost', () => {
   });
 
   it('retries with installed Chrome when the bundled browser is missing', async () => {
-    const host = createRecordHost({ cliPath: 'cli.js', tmpDir });
+    const host = createRecordHost({ cliPath: () => 'cli.js', tmpDir });
     const p = host.record({ baseUrl: 'http://127.0.0.1:3000/' });
     const first = await nextChild(1);
     first.stderr.emit('data', Buffer.from("browserType.launch: Executable doesn't exist at /x\n"));
@@ -72,7 +72,7 @@ describe('createRecordHost', () => {
   });
 
   it('reports other failures and allows one recording at a time', async () => {
-    const host = createRecordHost({ cliPath: 'cli.js', tmpDir });
+    const host = createRecordHost({ cliPath: () => 'cli.js', tmpDir });
     const p = host.record({ baseUrl: 'http://127.0.0.1:3000/' });
     await expect(host.record({ baseUrl: 'http://127.0.0.1:3000/' })).rejects.toThrow('A recording is already in progress');
     const c = await nextChild(1);
@@ -82,17 +82,28 @@ describe('createRecordHost', () => {
     expect(children).toHaveLength(1);
   });
 
+  it('rejects with a clear message when playwright cannot be resolved, and resets', async () => {
+    let fail = true;
+    const host = createRecordHost({ cliPath: () => { if (fail) throw new Error('Cannot find module'); return 'cli.js'; }, tmpDir });
+    await expect(host.record({ baseUrl: 'http://127.0.0.1:3000/' })).rejects.toThrow('Recorder unavailable: Playwright could not be found');
+    expect(await readdir(tmpDir)).toEqual([]);
+    fail = false;
+    const p = host.record({ baseUrl: 'http://127.0.0.1:3000/' });
+    (await nextChild(1)).emit('exit', 0);
+    await expect(p).resolves.toBeDefined();
+  });
+
   it('reads a fixture instead of launching codegen when given one', async () => {
     const fixture = join(tmpDir, 'fixture.js');
     await writeFile(fixture, SOURCE);
-    const host = createRecordHost({ cliPath: 'cli.js', tmpDir, fixture });
+    const host = createRecordHost({ cliPath: () => 'cli.js', tmpDir, fixture });
     const r = await host.record({ baseUrl: 'http://127.0.0.1:3000/' });
     expect(r.steps[0]).toEqual({ action: 'goto', url: 'login' });
     expect(children).toHaveLength(0);
   });
 
   it('rejects a non-http base URL', async () => {
-    const host = createRecordHost({ cliPath: 'cli.js', tmpDir });
+    const host = createRecordHost({ cliPath: () => 'cli.js', tmpDir });
     await expect(host.record({ baseUrl: 'file:///etc' })).rejects.toThrow();
   });
 });
