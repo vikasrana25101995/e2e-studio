@@ -1,0 +1,23 @@
+import { z } from 'zod';
+import { TestCaseSchema } from '@e2e-studio/steps';
+
+// Everything from the renderer is untrusted input: validate before it reaches the runner.
+export const RunRequestSchema = z.object({
+  runId: z.uuid(),
+  projectId: z.uuid(),
+  test: TestCaseSchema,
+  baseUrl: z.url({ protocol: /^https?$/ }),
+  vars: z.record(z.string(), z.string()),
+  headed: z.boolean(),
+});
+export type RunRequest = z.infer<typeof RunRequestSchema>;
+
+/** Local secrets win over shared variables with the same name; the runner sets `baseUrl` last. */
+export const mergeVars = (vars: Record<string, string>, secrets: Record<string, string>) => ({ ...vars, ...secrets });
+
+/** Masks secret values in text that leaves main (error messages). Longest first, so no fragment survives. */
+export function redact(text: string | undefined, secrets: Record<string, string>): string | undefined {
+  if (text === undefined) return undefined;
+  const values = Object.values(secrets).filter(Boolean).sort((a, b) => b.length - a.length);
+  return values.reduce((out, v) => out.split(v).join('***'), text);
+}

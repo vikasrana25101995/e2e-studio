@@ -1,8 +1,12 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, safeStorage } from 'electron';
+import { pathToFileURL } from 'node:url';
+import { app, BrowserWindow, ipcMain, safeStorage, type IpcMainInvokeEvent } from 'electron';
+import { createRunHost } from './runs.ts';
 import { createSecretStore } from './secrets.ts';
 
 if (!app.isPackaged && process.env.E2E_USER_DATA) app.setPath('userData', process.env.E2E_USER_DATA);
+const devUrl = !app.isPackaged ? process.env.E2E_RENDERER_URL : undefined;
+const rendererDir = join(__dirname, 'renderer');
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -19,25 +23,43 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-navigate', (e) => e.preventDefault());
 
-  const devUrl = !app.isPackaged ? process.env.E2E_RENDERER_URL : undefined;
   if (devUrl) void win.loadURL(devUrl);
-  else void win.loadFile(join(__dirname, 'renderer', 'index.html'));
+  else void win.loadFile(join(rendererDir, 'index.html'));
+}
+
+/** Only the app's own renderer may call main. */
+function fromApp(e: IpcMainInvokeEvent): boolean {
+  const url = e.senderFrame?.url ?? '';
+  return devUrl ? url.startsWith(new URL(devUrl).origin + '/') : url.startsWith(pathToFileURL(rendererDir).href + '/');
+}
+
+function handle(channel: string, fn: (e: IpcMainInvokeEvent, ...args: unknown[]) => unknown) {
+  ipcMain.handle(channel, (e, ...args) => {
+    if (!fromApp(e)) throw new Error('Blocked IPC call from an untrusted frame');
+    return fn(e, ...args);
+  });
 }
 
 app.whenReady().then(() => {
-  const secrets = createSecretStore(join(app.getPath('userData'), 'secrets.json'), {
-    encrypt: (plain) => {
+  const cipher = {
+    encrypt: (plain: string) => {
       if (!safeStorage.isEncryptionAvailable()) throw new Error('OS encryption is not available on this computer');
       return safeStorage.encryptString(plain);
     },
-    decrypt: (data) => safeStorage.decryptString(data),
+    decrypt: (data: Buffer) => safeStorage.decryptString(data),
+  };
+  const secrets = createSecretStore(join(app.getPath('userData'), 'secrets.json'), cipher);
+  const runs = createRunHost({
+    runnerPath: join(__dirname, 'runner.cjs'),
+    runsDir: join(app.getPath('userData'), 'runs'),
+    getSecrets: (projectId) => secrets.get(projectId),
   });
-  // Renderer may list names, set and remove; it can never read a value back.
-  ipcMain.handle('secrets:list', (_e, projectId: unknown) => secrets.list(projectId as string));
-  ipcMain.handle('secrets:set', (_e, projectId: unknown, key: unknown, value: unknown) =>
-    secrets.set(projectId as string, key as string, value as string),
-  );
-  ipcMain.handle('secrets:remove', (_e, projectId: unknown, key: unknown) => secrets.remove(projectId as string, key as string));
+
+  // Renderer may list names, set and remove; it can never read a secret value back.
+  handle('secrets:list', (_e, projectId) => secrets.list(projectId as string));
+  handle('secrets:set', (_e, projectId, key, value) => secrets.set(projectId as string, key as string, value as string));
+  handle('secrets:remove', (_e, projectId, key) => secrets.remove(projectId as string, key as string));
+  handle('runs:start', (e, req) => runs.start(e.sender, req));
   createWindow();
 });
 app.on('window-all-closed', () => app.quit());
