@@ -1,11 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import {
+  AiError,
   addTeamMember,
   createProject,
   createTeam,
   deleteTest,
   deleteVariable,
+  generateTests,
+  getAiBudget,
   getTest,
   listProjects,
   listTeams,
@@ -124,5 +127,32 @@ describe('project variables', () => {
     const teamId = await createTeam(db, 'T');
     const { id: projectId } = await createProject(db, teamId, 'Web', 'http://localhost:3000/');
     await expect(setVariable(db, projectId, 'has space', 'x')).rejects.toThrow();
+  });
+});
+
+describe('AI', () => {
+  it('reports the budget for members and null for outsiders', async () => {
+    const a = await newUser();
+    const b = await newUser();
+    const teamId = await createTeam(a.db, 'T');
+    expect(await getAiBudget(a.db, teamId)).toEqual({ used: 0, limit: 0 });
+    expect(await getAiBudget(b.db, teamId)).toBeNull();
+  });
+
+  it('gets BUDGET_EXCEEDED from the real function when AI is not enabled (no Claude call)', async () => {
+    const { db } = await newUser();
+    const teamId = await createTeam(db, 'T');
+    const err = await generateTests(db, teamId, { kind: 'description', text: 'login', baseUrl: 'http://localhost:3000/' }).catch((e) => e);
+    expect(err).toBeInstanceOf(AiError);
+    expect(err).toMatchObject({ code: 'BUDGET_EXCEEDED', message: 'AI is not enabled for this team' });
+  });
+
+  it('saves AI tests as drafts with source ai and keeps the source on update', async () => {
+    const { db } = await newUser();
+    const teamId = await createTeam(db, 'T');
+    const { id: projectId } = await createProject(db, teamId, 'Web', 'http://localhost:3000/');
+    const id = await saveTest(db, { projectId, title: 'AI', steps: [{ action: 'goto', url: 'a' }], status: 'draft', source: 'ai' });
+    await saveTest(db, { id, projectId, title: 'AI 2', steps: [{ action: 'goto', url: 'a' }], status: 'saved' });
+    expect(await listTests(db, projectId)).toMatchObject([{ id, title: 'AI 2', status: 'saved', source: 'ai' }]);
   });
 });

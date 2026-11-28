@@ -1,5 +1,5 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-import { TestCaseSchema, type Step } from '@e2e-studio/steps';
+import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js';
+import { TestCaseSchema, type Step, type TestCase } from '@e2e-studio/steps';
 
 export interface Team { id: string; name: string; monthly_token_limit: number }
 export interface Project { id: string; team_id: string; name: string; base_url: string }
@@ -43,7 +43,15 @@ export interface TestSummary {
   updated_at: string;
 }
 export interface TestRow extends TestSummary { project_id: string; steps: Step[] }
-export interface SaveTestInput { id?: string; projectId: string; title: string; steps: Step[]; status: 'draft' | 'saved' }
+export interface SaveTestInput {
+  id?: string;
+  projectId: string;
+  title: string;
+  steps: Step[];
+  status: 'draft' | 'saved';
+  /** Insert only; an update never changes where a test came from. */
+  source?: TestSummary['source'];
+}
 
 export const listTests = (db: SupabaseClient, projectId: string) =>
   q<TestSummary[]>(
@@ -61,7 +69,7 @@ export async function saveTest(db: SupabaseClient, input: SaveTestInput): Promis
   }
   const row = await q<{ id: string }>(
     db.from('tests')
-      .insert({ project_id: input.projectId, title: test.title, steps: test.steps, status: input.status, source: 'manual' })
+      .insert({ project_id: input.projectId, title: test.title, steps: test.steps, status: input.status, source: input.source ?? 'manual' })
       .select('id')
       .single(),
   );
@@ -129,3 +137,34 @@ export async function screenshotUrl(db: SupabaseClient, path: string): Promise<s
 }
 
 export const failInterruptedRuns = (db: SupabaseClient) => q<number>(db.rpc('fail_interrupted_runs'));
+
+export type AiInputKind = 'description' | 'crawl' | 'doc' | 'recording';
+export interface AiInput { kind: AiInputKind; text: string; baseUrl: string }
+export interface Rejected { title?: string; error: string }
+
+export class AiError extends Error {
+  constructor(public code: string, message: string) {
+    super(message);
+    this.name = 'AiError';
+  }
+}
+
+export async function generateTests(db: SupabaseClient, teamId: string, input: AiInput): Promise<{ tests: TestCase[]; rejected: Rejected[] }> {
+  const { data, error } = await db.functions.invoke('generate-tests', { body: { teamId, input } });
+  if (!error) return data as { tests: TestCase[]; rejected: Rejected[] };
+  if (error instanceof FunctionsHttpError) {
+    const body = await (error.context as Response).json().catch(() => null);
+    const e = body?.error as { code?: unknown; message?: unknown } | undefined;
+    if (typeof e?.code === 'string') throw new AiError(e.code, String(e.message ?? e.code));
+  }
+  // Network, relay or an unreadable reply: spec §7 treats it as AI unavailable → manual fallback.
+  throw new AiError('AI_UNAVAILABLE', 'AI service unavailable');
+}
+
+export interface AiBudget { used: number; limit: number }
+
+export async function getAiBudget(db: SupabaseClient, teamId: string): Promise<AiBudget | null> {
+  const rows = await q<{ used: number; monthly_limit: number }[] | null>(db.rpc('ai_budget', { p_team: teamId }));
+  const row = rows?.[0];
+  return row ? { used: Number(row.used), limit: Number(row.monthly_limit) } : null;
+}
