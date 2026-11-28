@@ -34,7 +34,7 @@ Electron app (.dmg / .exe)
  ├─ Renderer (React + Vite) ...... UI: projects, step editor, AI generator, runs
  ├─ Preload ...................... narrow API: runTest, startRecord, crawl, secrets
  ├─ Main process ................. Supabase session, spawns runner, secret storage
- └─ utilityProcess: runner ....... Playwright; results → Supabase, failure screenshot → Storage
+ └─ utilityProcess: runner ....... Playwright; step events → main → renderer → Supabase
 Supabase
  ├─ Postgres + RLS ............... all data scoped by team
  ├─ Auth ......................... email / Google
@@ -43,7 +43,7 @@ Supabase
  └─ Edge Function generate-tests . budget check → Claude → validate → log usage
 ```
 
-As of Plan 3a the Supabase session lives in the renderer (supabase-js localStorage), not in main. See the session-storage ruling in `docs/superpowers/plans/2026-11-28-plan-3a-followups.md`.
+The Supabase session lives in the renderer (supabase-js) and is persisted through a preload storage adapter into main's `safeStorage`-encrypted `auth.json`. Main and the runner never hold a Supabase token: the runner `utilityProcess` posts step events to main; main redacts secret values and forwards them to the renderer, which writes `runs` / `run_steps` and uploads the failure screenshot. Every IPC handler rejects calls from frames other than the app's own renderer.
 
 Playwright never runs in the renderer or main process event loop; each run is its own `utilityProcess`, so a browser crash cannot take down the app.
 
@@ -149,17 +149,17 @@ Main spawns `playwright codegen <base_url>` (JavaScript target). On close, the p
 ### 6.5 Running tests
 
 ```
-Run ─► main: insert runs (queued) ─► utilityProcess(runner, runId, session)
+Run ─► renderer: insert runs (queued → running) ─► main: validate, merge local secrets ─► utilityProcess(runner)
 runner:
   pre-flight: all {{vars}} resolvable, else fail before launch
   launch Chromium (headless/headed per setting); status = running; heartbeat every 15s
   per step: resolve vars → resolve target → act (default timeout 10s) → insert run_steps
   first failure: screenshot → Storage; remaining steps = skipped; run = failed
   finish: status + duration_ms
-UI: Realtime subscription on run_steps → live ✓ / ✗
+UI: step events over IPC → live ✓ / ✗ (Realtime view for teammates: deferred)
 ```
 
-- Run one test, all tests in a project, or a selection. Tests run sequentially.
+- Run one test, all tests in a project, or a selection. Tests run sequentially. Runs and run steps are writable only by the user who started them (RLS); teammates can read them.
 - Report view: per-step status, error, failure screenshot, run history per test.
 - Runner also exposes a CLI (`npx tsx packages/runner/cli.ts --test <id>`) for debugging.
 
