@@ -171,7 +171,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
         <span className="spacer" />
         <label>
           Step timeout (seconds)
-          <input type="number" min={1} max={120} placeholder="10" value={timeoutSec} onChange={(e) => setTimeoutSec(e.target.value)} />
+          <input type="number" min={1} max={120} placeholder="10" value={timeoutSec === 'invalid' ? '' : timeoutSec} onChange={(e) => setTimeoutSec(e.target.validity.badInput ? 'invalid' : e.target.value)} />
         </label>
         <label className="row">
           <input type="checkbox" checked={headed} onChange={(e) => setHeaded(e.target.checked)} /> Show browser

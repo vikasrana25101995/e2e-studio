@@ -13,3 +13,7 @@
 - History still labels steps with the test's current steps (3b).
 - A literal `}}` or `{{` in a step value (e.g. expected page text) is rejected as a malformed placeholder; there is no escape syntax.
 - "Run selected" e2e checks that both tests ran, not their order.
+- Try-run screenshots are written to userData/runs/<random id>/ and never deleted.
+- A try run is not stopped when the editor unmounts from outside (project switch, sign-out); its result is dropped and the runner finishes or hits the watchdog.
+- The placeholder check runs only in the editor; AI drafts and recordings are saved without it.
+- Starting a try run during a list run shows Electron's wrapped "Error invoking remote method…" text.

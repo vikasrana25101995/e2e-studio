@@ -141,7 +141,7 @@ The Generate panel shows month-to-date usage vs. limit from `ai_budget`, and war
 ### 6.3 Manual step editor
 
 - Table of steps: Action (dropdown) | Target | Value; reorder up/down; delete. Fields shown per action are derived from the Zod schema.
-- "Run till here" runs steps 1..n, and "Try run" runs all steps, of the unsaved editor contents. Both go through the same runner, headed by default. They write nothing to Supabase: there is no run row and no upload, and the failure screenshot is shown locally; the editor is locked while a try run is in progress. Steps with a malformed `{{…}}` placeholder are rejected before saving or running.
+- "Run till here" runs steps 1..n, and "Try run" runs all steps, of the unsaved editor contents. Both go through the same runner, headed by default. They write nothing to Supabase: there is no run row and no upload, and the failure screenshot is shown locally; the editor is locked while a try run is in progress. The editor rejects steps with a malformed `{{…}}` placeholder before saving or running; tests saved by other paths (AI drafts, recordings) are not checked.
 - Variables panel: project variables (Supabase) and secret variables (local `safeStorage`).
 
 ### 6.4 Record mode
@@ -164,7 +164,7 @@ UI: step events over IPC → live ✓ / ✗ (Realtime view for teammates: deferr
 
 - Run one test, all tests in a project, or a selection. Tests run sequentially. Runs and run steps are writable only by the user who started them (RLS); teammates can read them.
 
-Each test may set a step timeout (1–120 s; default 10 s). Main kills a runner that has not finished within Σ(2 × timeout per step, or the wait's ms) + 60 s and records `Run timed out after Ns`.
+- Each test may set a step timeout (1–120 s; default 10 s). Main kills a runner that has not finished within Σ(2 × timeout per step, or the wait's ms) + 60 s and records `Run timed out after Ns`.
 - Report view: per-step status, error, failure screenshot, run history per test.
 - Runner also exposes a CLI (`npx tsx packages/runner/cli.ts --test <id>`) for debugging.
 
