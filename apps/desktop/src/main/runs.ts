@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { utilityProcess, type WebContents } from 'electron';
 import type { WorkerEvent, WorkerRequest } from '@e2e-studio/runner';
-import { mergeVars, redact, RunRequestSchema } from './runRequest.ts';
+import { mergeVars, redact, RunRequestSchema, runBudgetMs } from './runRequest.ts';
 
 export type RunEvent =
   | { type: 'step'; index: number; status: 'passed' | 'failed' | 'skipped'; error?: string; screenshot?: Uint8Array }
@@ -28,9 +28,23 @@ export function createRunHost(opts: HostOptions) {
 
       active = true;
       let finished = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = () => {
+        finished = true;
+        active = false;
+        clearTimeout(timer);
+      };
       let forked: ReturnType<typeof utilityProcess.fork> | undefined;
       try {
         const child = (forked = utilityProcess.fork(opts.runnerPath, [], { serviceName: 'E2E runner' }));
+        // Watchdog: a runner that neither posts done nor exits would leave "Running…" forever.
+        const budget = runBudgetMs(req.test.steps, req.timeoutMs);
+        timer = setTimeout(() => {
+          if (finished) return;
+          finish();
+          send({ type: 'done', status: 'failed', error: `Run timed out after ${Math.round(budget / 1000)}s`, durationMs: budget });
+          child.kill();
+        }, budget);
         child.on('message', (e: WorkerEvent) => {
           if (finished) return;
           if (e.type === 'step') {
@@ -44,15 +58,13 @@ export function createRunHost(opts: HostOptions) {
             send({ type: 'step', index, status, error: redact(error, secrets), screenshot });
             return;
           }
-          finished = true;
-          active = false;
+          finish();
           send({ type: 'done', status: e.status, error: redact(e.error, secrets), durationMs: e.durationMs });
           child.kill();
         });
         child.on('exit', (code) => {
           if (finished) return;
-          finished = true;
-          active = false;
+          finish();
           send({ type: 'done', status: 'failed', error: `Runner crashed (exit code ${code})`, durationMs: 0 });
         });
 
@@ -61,14 +73,13 @@ export function createRunHost(opts: HostOptions) {
           baseUrl: req.baseUrl,
           vars: mergeVars(req.vars, secrets),
           headless: !req.headed,
-          timeoutMs: req.timeoutMs,
           outDir: join(opts.runsDir, req.runId),
+          timeoutMs: req.timeoutMs,
         };
         child.postMessage(work);
       } catch (err) {
-        finished = true;
+        finish();
         forked?.kill();
-        active = false;
         throw err;
       }
     },

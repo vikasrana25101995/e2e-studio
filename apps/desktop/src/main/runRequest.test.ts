@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mergeVars, redact, RunRequestSchema } from './runRequest.ts';
+import { mergeVars, redact, RunRequestSchema, runBudgetMs } from './runRequest.ts';
 
 const valid = {
   runId: '0b7d6b3e-4a1f-4c2e-9d5a-1f2e3d4c5b6a',
@@ -54,5 +54,12 @@ describe('RunRequestSchema timeoutMs', () => {
     for (const timeoutMs of [999, 120_001, 1500.5]) {
       expect(RunRequestSchema.safeParse({ ...valid, timeoutMs }).success).toBe(false);
     }
+  });
+});
+
+describe('runBudgetMs', () => {
+  it('allows two timeouts per step, the full wait for wait steps, plus a minute', () => {
+    expect(runBudgetMs([{ action: 'goto', url: 'a' }])).toBe(80_000);
+    expect(runBudgetMs([{ action: 'goto', url: 'a' }, { action: 'wait', ms: 5000 }], 2000)).toBe(69_000);
   });
 });

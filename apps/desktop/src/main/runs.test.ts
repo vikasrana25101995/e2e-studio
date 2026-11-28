@@ -80,4 +80,51 @@ describe('createRunHost', () => {
     failPost = false;
     expect(() => start(2)).not.toThrow();
   });
+
+  it('kills a runner that never finishes and frees the slot', () => {
+    vi.useFakeTimers();
+    try {
+      start(1);
+      vi.advanceTimersByTime(79_999);
+      expect(sender.send).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(sender.send).toHaveBeenCalledWith('runs:event', req(1).runId, {
+        type: 'done',
+        status: 'failed',
+        error: 'Run timed out after 80s',
+        durationMs: 80_000,
+      });
+      expect(children[0].kill).toHaveBeenCalled();
+      children[0].emit('exit', null);
+      children[0].emit('message', done);
+      expect(sender.send).toHaveBeenCalledTimes(1);
+      expect(() => start(2)).not.toThrow();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not time out a run that finished', () => {
+    vi.useFakeTimers();
+    try {
+      start(1);
+      children[0].emit('message', done);
+      vi.advanceTimersByTime(200_000);
+      expect(sender.send).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('passes the per-test timeout to the runner and sizes the budget with it', () => {
+    vi.useFakeTimers();
+    try {
+      host.start(sender as never, { ...req(1), timeoutMs: 2000 });
+      expect(children[0].postMessage).toHaveBeenCalledWith(expect.objectContaining({ timeoutMs: 2000 }));
+      vi.advanceTimersByTime(64_000);
+      expect(sender.send).toHaveBeenCalledWith('runs:event', req(1).runId, expect.objectContaining({ error: 'Run timed out after 64s' }));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

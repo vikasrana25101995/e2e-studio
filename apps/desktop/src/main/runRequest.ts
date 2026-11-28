@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TestCaseSchema } from '@e2e-studio/steps';
+import { TestCaseSchema, type Step } from '@e2e-studio/steps';
 
 // Everything from the renderer is untrusted input: validate before it reaches the runner.
 export const RunRequestSchema = z.object({
@@ -26,3 +26,7 @@ export function redact(text: string | undefined, secrets: Record<string, string>
   const values = Object.values(secrets).filter(Boolean).sort((a, b) => b.length - a.length);
   return values.reduce((out, v) => out.split(v).join('***'), text);
 }
+
+/** Watchdog budget: each step may take 2 × timeout (target resolution + action, Plan 1 m1); wait steps take their ms; plus a minute for launch. */
+export const runBudgetMs = (steps: Step[], timeoutMs = 10_000) =>
+  60_000 + steps.reduce((n, s) => n + (s.action === 'wait' ? s.ms : 2 * timeoutMs), 0);
