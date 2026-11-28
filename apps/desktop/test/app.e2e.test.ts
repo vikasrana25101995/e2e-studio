@@ -377,7 +377,9 @@ describe('desktop app', () => {
     expect(await page.getByLabel(/^Step \d passed$/).count()).toBe(3);
 
     await page.getByRole('button', { name: 'Try run', exact: true }).click();
+    await expect.poll(() => page.getByLabel('Step 1 url').isDisabled()).toBe(true);
     await page.getByRole('status').filter({ hasText: 'Try run failed' }).waitFor({ timeout: 45_000 });
+    await expect.poll(() => page.getByLabel('Step 1 url').isEnabled()).toBe(true);
     await page.getByLabel('Step 4 failed').waitFor();
     const shot = page.getByRole('img', { name: 'Try-run screenshot for step 4' });
     await shot.waitFor();

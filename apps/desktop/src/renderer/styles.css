@@ -45,3 +45,4 @@ textarea { width: 100%; resize: vertical; }
 aside pre.input { white-space: pre-wrap; max-height: 300px; overflow: auto; margin: 0; }
 .palette { display: flex; flex-wrap: wrap; gap: 6px; }
 td .shot { max-width: 240px; }
+fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }

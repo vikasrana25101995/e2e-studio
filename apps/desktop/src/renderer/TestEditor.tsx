@@ -112,6 +112,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
 
   const editor = (
     <section>
+      <fieldset disabled={trying} className="plain">
       <label>
         Title
         <input value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -177,6 +178,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
         </label>
         <button disabled={trying} onClick={() => void runTill(steps.length)}>Try run</button>
       </div>
+      </fieldset>
       {trial && (
         <p role="status">
           {trial.status === 'running' ? 'Try run running…' : `Try run ${trial.status}`}
@@ -184,6 +186,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
         </p>
       )}
       {errorList}
+      <fieldset disabled={trying} className="plain">
       <div className="row">
         <button disabled={busy} onClick={() => void save('draft')}>Save draft</button>
         <button className="primary" disabled={busy} onClick={() => void save('saved')}>Save</button>
@@ -191,6 +194,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
         {testId && <button className="danger" disabled={busy} onClick={() => void remove()}>Delete</button>}
         <button onClick={onDone}>Cancel</button>
       </div>
+      </fieldset>
     </section>
   );
   if (!assist) return editor;
