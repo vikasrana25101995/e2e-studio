@@ -77,11 +77,17 @@ export async function runInApp(db: SupabaseClient, ipc: RunnerIpc, p: RunParams)
     const reported = new Set(live.steps.map((s) => s.index));
     const skipped: LiveStep[] = p.test.steps.map((_, index) => index).filter((i) => !reported.has(i)).map((index) => ({ index, status: 'skipped' }));
     live.steps.push(...skipped);
-    await recordSteps(db, runId, skipped.map((s) => ({ index: s.index, status: 'skipped', error: null, screenshot_path: null })));
+    try {
+      await recordSteps(db, runId, skipped.map((s) => ({ index: s.index, status: 'skipped', error: null, screenshot_path: null })));
+    } catch (e) {
+      writeError ??= messageOf(e);
+    }
 
+    const saveWarning = writeError && `Some results were not saved: ${writeError}`;
+    const error = [end.error, saveWarning].filter(Boolean).join(' — ') || undefined;
     live.status = end.status;
-    live.error = end.error ?? (writeError && `Some results were not saved: ${writeError}`);
-    await updateRun(db, runId, { status: end.status, error: end.error ?? null, duration_ms: end.durationMs });
+    live.error = error;
+    await updateRun(db, runId, { status: end.status, error: error ?? null, duration_ms: end.durationMs });
     emit();
     return live;
   } finally {

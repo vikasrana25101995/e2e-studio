@@ -83,6 +83,21 @@ describe('runInApp', () => {
     expect((await listRunSteps(db, live.runId)).map((s) => s.status)).toEqual(['skipped', 'skipped', 'skipped']);
   });
 
+  it('still finishes the run and reports it when a step write fails', async () => {
+    const { db, project, test } = await setup();
+    const ipc = fakeIpc([
+      { type: 'step', index: 0, status: 'passed' },
+      { type: 'step', index: 0, status: 'passed' },
+      { type: 'done', status: 'passed', durationMs: 5 },
+    ]);
+    const live = await runInApp(db, ipc, { project, test, vars: {}, headed: false });
+    expect(live.status).toBe('passed');
+    expect(live.error).toMatch(/Some results were not saved/);
+    const [run] = await listRuns(db, test.id);
+    expect(run.status).toBe('passed');
+    expect(run.error).toMatch(/Some results were not saved/);
+  });
+
   it('sweeps the caller’s stale runs as interrupted and leaves fresh ones', async () => {
     const { db, test } = await setup();
     const old = new Date(Date.now() - 5 * 60_000).toISOString();
