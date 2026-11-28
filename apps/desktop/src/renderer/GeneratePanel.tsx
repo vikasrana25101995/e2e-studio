@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import type { TestCase } from '@e2e-studio/steps';
 import { describeStep } from '@e2e-studio/steps';
-import { AiError, generateTests, getAiBudget, saveTest, type AiBudget, type AiInputKind, type Project, type Rejected } from './data.ts';
+import { AiError, generateTests, getAiBudget, saveDrafts, type AiBudget, type AiInputKind, type Project, type Rejected } from './data.ts';
 import { db } from './supabase.ts';
 
 export interface Assist { text: string; elements: string[] }
@@ -16,7 +17,7 @@ const KINDS: { kind: AiInputKind; label: string }[] = [
 const FALLBACK = new Set(['BUDGET_EXCEEDED', 'AI_UNAVAILABLE']);
 const EMPTY: Record<AiInputKind, string> = { description: '', crawl: '', doc: '', recording: '' };
 
-interface Result { saved: number; rejected: Rejected[]; warnings: string[] }
+interface Result { saved: number; rejected: Rejected[]; warnings: string[]; failed: { test: TestCase; error: string }[]; source: 'ai' | 'recorded' }
 
 export function GeneratePanel(props: { project: Project; onSaved: () => void; onManual: (a: Assist) => void; onClose: () => void }) {
   const { project } = props;
@@ -56,6 +57,20 @@ export function GeneratePanel(props: { project: Project; onSaved: () => void; on
     }
   }
 
+  // Failed saves stay in state (with their steps) so "Retry saving" never loses a paid or recorded result.
+  async function persist(tests: TestCase[], source: 'ai' | 'recorded', base: { saved: number; rejected: Rejected[]; warnings: string[] }) {
+    const r = await saveDrafts(db, project.id, tests, source);
+    setResult({ ...base, saved: base.saved + r.saved, failed: r.failed, source });
+    props.onSaved();
+  }
+
+  const retry = () =>
+    act('Saving…', async () => {
+      if (!result) return;
+      const { failed, ...rest } = result;
+      await persist(failed.map((f) => f.test), result.source, rest);
+    });
+
   const crawl = () =>
     act('Crawling…', async () => {
       const r = await window.e2e.crawl.start({ baseUrl: project.base_url, path });
@@ -67,30 +82,16 @@ export function GeneratePanel(props: { project: Project; onSaved: () => void; on
     act('Recording… close the browser window to finish.', async () => {
       const r = await window.e2e.record.start({ baseUrl: project.base_url });
       if (r.steps.length === 0) throw new Error('Nothing was recorded.');
-      const title = `Recorded ${new Date().toLocaleString()}`;
-      await saveTest(db, { projectId: project.id, title, steps: r.steps, status: 'draft', source: 'recorded' });
+      const test = { title: `Recorded ${new Date().toLocaleString()}`, steps: r.steps };
       setText('recording', r.steps.map(describeStep).join('\n'));
-      setResult({ saved: 1, rejected: [], warnings: r.warnings });
-      props.onSaved();
+      await persist([test], 'recorded', { saved: 0, rejected: [], warnings: r.warnings });
     });
 
   const generate = () =>
     act('Generating…', async () => {
       const r = await generateTests(db, project.team_id, { kind, text, baseUrl: project.base_url });
       setUnavailable(null);
-      const rejected = [...r.rejected];
-      let saved = 0;
-      // A paid result must not vanish on one failed insert: save each, report the rest.
-      for (const t of r.tests) {
-        try {
-          await saveTest(db, { projectId: project.id, title: t.title, steps: t.steps, status: 'draft', source: 'ai' });
-          saved++;
-        } catch (e) {
-          rejected.push({ title: t.title, error: `Not saved: ${messageOf(e)}` });
-        }
-      }
-      setResult({ saved, rejected, warnings: [] });
-      props.onSaved();
+      await persist(r.tests, 'ai', { saved: 0, rejected: r.rejected, warnings: [] });
       void loadBudget();
     });
 
@@ -174,6 +175,16 @@ export function GeneratePanel(props: { project: Project; onSaved: () => void; on
                 <li key={i}>{w}</li>
               ))}
             </ul>
+          )}
+          {result.failed.length > 0 && (
+            <>
+              <ul aria-label="Not saved" className="error">
+                {result.failed.map((f, i) => (
+                  <li key={i}>{f.test.title}: Not saved: {f.error}</li>
+                ))}
+              </ul>
+              <button disabled={!!busy} onClick={() => void retry()}>Retry saving</button>
+            </>
           )}
           {result.rejected.length > 0 && (
             <ul aria-label="Not generated" className="error">

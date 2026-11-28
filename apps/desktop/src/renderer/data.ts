@@ -76,6 +76,22 @@ export async function saveTest(db: SupabaseClient, input: SaveTestInput): Promis
   return row.id;
 }
 
+export interface SaveDraftsResult { saved: number; failed: { test: TestCase; error: string }[] }
+
+/** Saves each test as a draft; collects failures (keeping the test) so paid/recorded work is never lost. */
+export async function saveDrafts(db: SupabaseClient, projectId: string, tests: TestCase[], source: 'ai' | 'recorded'): Promise<SaveDraftsResult> {
+  const out: SaveDraftsResult = { saved: 0, failed: [] };
+  for (const test of tests) {
+    try {
+      await saveTest(db, { projectId, title: test.title, steps: test.steps, status: 'draft', source });
+      out.saved++;
+    } catch (e) {
+      out.failed.push({ test, error: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return out;
+}
+
 export async function deleteTest(db: SupabaseClient, id: string): Promise<void> {
   await q(db.from('tests').delete().eq('id', id));
 }

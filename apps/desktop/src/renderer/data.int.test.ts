@@ -14,6 +14,7 @@ import {
   listTeams,
   listTests,
   listVariables,
+  saveDrafts,
   saveTest,
   setVariable,
 } from './data.ts';
@@ -80,6 +81,17 @@ describe('test cases', () => {
     const id = await saveTest(db, { projectId, title: 'Login', steps: [{ action: 'goto', url: 'login' }], status: 'draft' });
     expect(await listTests(db, projectId)).toMatchObject([{ id, title: 'Login', status: 'draft', source: 'manual' }]);
     expect((await getTest(db, id)).steps).toEqual([{ action: 'goto', url: 'login' }]);
+  });
+
+  it('saveDrafts saves the valid tests and returns the failed one with its steps', async () => {
+    const { db, projectId } = await project();
+    const good = { title: 'Good', steps: [{ action: 'goto' as const, url: 'a' }] };
+    const bad = { title: 'Bad', steps: [] };
+    const r = await saveDrafts(db, projectId, [good, bad], 'ai');
+    expect(r.saved).toBe(1);
+    expect(r.failed).toHaveLength(1);
+    expect(r.failed[0].test).toBe(bad);
+    expect(await listTests(db, projectId)).toMatchObject([{ title: 'Good', status: 'draft', source: 'ai' }]);
   });
 
   it('updates title, steps and status, and moves the test to the top', async () => {

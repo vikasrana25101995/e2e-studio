@@ -296,37 +296,43 @@ describe('desktop app', () => {
     const { error } = await service.from('teams').update({ monthly_token_limit: 1000 }).eq('id', teams![0].id);
     expect(error).toBeNull();
 
-    const seen: unknown[] = [];
-    await fakeFunction(200, {
-      tests: [{ title: 'AI login', steps: [{ action: 'goto', url: 'login.html' }, { action: 'expectVisible', target: 'Email textbox' }] }],
-      rejected: [{ title: 'Broken case', error: 'steps: Too small' }],
-    }, seen);
+    try {
+      const seen: unknown[] = [];
+      await fakeFunction(200, {
+        tests: [{ title: 'AI login', steps: [{ action: 'goto', url: 'login.html' }, { action: 'expectVisible', target: 'Email textbox' }] }],
+        rejected: [{ title: 'Broken case', error: 'steps: Too small' }],
+      }, seen);
 
-    await page.getByRole('button', { name: 'Generate with AI' }).click();
-    await page.getByText('AI usage this month: 0 / 1,000 tokens').waitFor();
-    await page.getByLabel('What should be tested?').fill('The login form');
-    await page.getByRole('button', { name: 'Generate', exact: true }).click();
-    await page.getByRole('status').filter({ hasText: 'Saved 1 draft test(s).' }).waitFor();
-    await page.getByRole('list', { name: 'Not generated' }).getByText(/Broken case/).waitFor();
-    expect(seen[0]).toMatchObject({ teamId: teams![0].id, input: { kind: 'description', text: 'The login form', baseUrl: fixtureUrl + '/' } });
+      await page.getByRole('button', { name: 'Generate with AI' }).click();
+      await page.getByText('AI usage this month: 0 / 1,000 tokens').waitFor();
+      await page.getByLabel('What should be tested?').fill('The login form');
+      await page.getByRole('button', { name: 'Generate', exact: true }).click();
+      await page.getByRole('status').filter({ hasText: 'Saved 1 draft test(s).' }).waitFor();
+      await page.getByRole('list', { name: 'Not generated' }).getByText(/Broken case/).waitFor();
+      expect(seen[0]).toMatchObject({ teamId: teams![0].id, input: { kind: 'description', text: 'The login form', baseUrl: fixtureUrl + '/' } });
 
-    const row = page.getByRole('row', { name: /AI login/ });
-    await row.waitFor();
-    expect(await row.textContent()).toContain('draft');
-    expect(await row.textContent()).toContain('ai');
-    await app.context().unroute(FN);
+      const row = page.getByRole('row', { name: /AI login/ });
+      await row.waitFor();
+      expect(await row.textContent()).toContain('draft');
+      expect(await row.textContent()).toContain('ai');
+    } finally {
+      await app.context().unroute(FN);
+    }
   });
 
   it('falls back to manual mode when AI is unavailable, keeping the input', async () => {
     await fakeFunction(503, { error: { code: 'AI_UNAVAILABLE', message: 'AI service unavailable' } });
-    await page.getByLabel('What should be tested?').fill('Checkout with a coupon');
-    await page.getByRole('button', { name: 'Generate', exact: true }).click();
-    const banner = page.getByRole('alert').filter({ hasText: 'AI unavailable: AI service unavailable.' });
-    await banner.waitFor();
-    await banner.getByRole('button', { name: 'Continue manually' }).click();
-    await page.getByRole('complementary', { name: 'Manual mode help' }).getByText('Checkout with a coupon').waitFor();
-    await page.getByRole('button', { name: 'Cancel' }).click();
-    await app.context().unroute(FN);
+    try {
+      await page.getByLabel('What should be tested?').fill('Checkout with a coupon');
+      await page.getByRole('button', { name: 'Generate', exact: true }).click();
+      const banner = page.getByRole('alert').filter({ hasText: 'AI unavailable: AI service unavailable.' });
+      await banner.waitFor();
+      await banner.getByRole('button', { name: 'Continue manually' }).click();
+      await page.getByRole('complementary', { name: 'Manual mode help' }).getByText('Checkout with a coupon').waitFor();
+      await page.getByRole('button', { name: 'Cancel' }).click();
+    } finally {
+      await app.context().unroute(FN);
+    }
   });
 
   it('records a test without AI: relative URL, masked password, warnings, runnable', async () => {
