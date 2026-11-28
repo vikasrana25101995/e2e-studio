@@ -43,7 +43,7 @@ Supabase
  └─ Edge Function generate-tests . budget check → Claude → validate → log usage
 ```
 
-The Supabase session lives in the renderer (supabase-js) and is persisted through a preload storage adapter into main's `safeStorage`-encrypted `auth.json`. Main and the runner never hold a Supabase token: the runner `utilityProcess` posts step events to main; main redacts secret values and forwards them to the renderer, which writes `runs` / `run_steps` and uploads the failure screenshot. Every IPC handler rejects calls from frames other than the app's own renderer.
+The Supabase session lives in the renderer (supabase-js) and is persisted through a preload storage adapter into main's `safeStorage`-encrypted `auth.json`. Main stores the session only as an opaque blob that it encrypts into `auth.json` and never uses to call Supabase, and the runner `utilityProcess` never receives a token: the runner `utilityProcess` posts step events to main; main redacts secret values and forwards them to the renderer, which writes `runs` / `run_steps` and uploads the failure screenshot. Every IPC handler rejects calls from frames other than the app's own renderer.
 
 Playwright never runs in the renderer or main process event loop; each run is its own `utilityProcess`, so a browser crash cannot take down the app.
 
@@ -150,12 +150,11 @@ Main spawns `playwright codegen <base_url>` (JavaScript target). On close, the p
 
 ```
 Run ─► renderer: insert runs (queued → running) ─► main: validate, merge local secrets ─► utilityProcess(runner)
-runner:
-  pre-flight: all {{vars}} resolvable, else fail before launch
-  launch Chromium (headless/headed per setting); status = running; heartbeat every 15s
-  per step: resolve vars → resolve target → act (default timeout 10s) → insert run_steps
-  first failure: screenshot → Storage; remaining steps = skipped; run = failed
-  finish: status + duration_ms
+runner: pre-flight (all {{vars}} resolvable, else fail before launch) → launch browser (headless/headed per setting)
+        → execute steps (resolve vars → resolve target → act, default timeout 10s), emitting step events
+renderer: sets status = running, heartbeat every 15s; inserts run_steps;
+        on first failure uploads the screenshot to Storage and fills remaining steps as skipped;
+        finishes with status + duration_ms
 UI: step events over IPC → live ✓ / ✗ (Realtime view for teammates: deferred)
 ```
 

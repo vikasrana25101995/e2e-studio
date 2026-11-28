@@ -1,11 +1,12 @@
 import { EventEmitter } from 'node:events';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+let failPost = false;
 const children: (EventEmitter & { postMessage: ReturnType<typeof vi.fn>; kill: ReturnType<typeof vi.fn> })[] = [];
 vi.mock('electron', () => ({
   utilityProcess: {
     fork: () => {
-      const c = Object.assign(new EventEmitter(), { postMessage: vi.fn(), kill: vi.fn() });
+      const c = Object.assign(new EventEmitter(), { postMessage: vi.fn(() => { if (failPost) throw new Error('boom'); }), kill: vi.fn() });
       children.push(c);
       return c;
     },
@@ -70,5 +71,13 @@ describe('createRunHost', () => {
     const events = sender.send.mock.calls.map((c) => c[2]);
     expect(events[0].error).toBe('bad ***');
     expect(events[1].error).toBe('*** again');
+  });
+
+  it('kills the child and frees the slot when postMessage throws', () => {
+    failPost = true;
+    expect(() => start(1)).toThrow('boom');
+    expect(children[0].kill).toHaveBeenCalled();
+    failPost = false;
+    expect(() => start(2)).not.toThrow();
   });
 });

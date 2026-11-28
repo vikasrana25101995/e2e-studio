@@ -25,7 +25,13 @@ export function ProjectView({ project }: { project: Project }) {
           </button>
         </div>
       </section>
-      {tab === 'tests' ? <TestsPane project={project} /> : <VariablesPanel projectId={project.id} />}
+      {/* Both panes stay mounted so a run survives tab switches. */}
+      <div hidden={tab !== 'tests'}>
+        <TestsPane project={project} />
+      </div>
+      <div hidden={tab !== 'variables'}>
+        <VariablesPanel projectId={project.id} />
+      </div>
     </>
   );
 }

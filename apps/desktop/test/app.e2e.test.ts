@@ -206,6 +206,9 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: 'Save', exact: true }).click();
 
     await page.getByRole('button', { name: 'Run Login works' }).click();
+    // The run must survive a tab switch.
+    await page.getByRole('tab', { name: 'Variables' }).click();
+    await page.getByRole('tab', { name: 'Tests' }).click();
     await page.getByRole('status').filter({ hasText: 'Run passed' }).waitFor({ timeout: 45_000 });
     expect(await page.getByLabel('passed', { exact: true }).count()).toBe(5);
     await page.getByRole('button', { name: /— passed/ }).waitFor();

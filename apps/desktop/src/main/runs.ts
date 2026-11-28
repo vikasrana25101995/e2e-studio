@@ -28,8 +28,9 @@ export function createRunHost(opts: HostOptions) {
 
       active = true;
       let finished = false;
+      let forked: ReturnType<typeof utilityProcess.fork> | undefined;
       try {
-        const child = utilityProcess.fork(opts.runnerPath, [], { serviceName: 'E2E runner' });
+        const child = (forked = utilityProcess.fork(opts.runnerPath, [], { serviceName: 'E2E runner' }));
         child.on('message', (e: WorkerEvent) => {
           if (finished) return;
           if (e.type === 'step') {
@@ -64,6 +65,8 @@ export function createRunHost(opts: HostOptions) {
         };
         child.postMessage(work);
       } catch (err) {
+        finished = true;
+        forked?.kill();
         active = false;
         throw err;
       }
