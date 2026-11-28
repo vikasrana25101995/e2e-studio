@@ -65,6 +65,15 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: 'Sign out' }).waitFor();
   });
 
+  it('keeps the session encrypted on disk, not in localStorage, across a reload', async () => {
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('auth-token')))).toEqual([]);
+    const onDisk = readFileSync(join(userData, 'auth.json'), 'utf8');
+    expect(onDisk).not.toContain('access_token');
+    expect(onDisk).not.toContain(email);
+    await page.reload();
+    await page.getByRole('button', { name: 'Sign out' }).waitFor();
+  });
+
   it('creates a team and a project', async () => {
     await page.getByLabel('Team name').fill('Acme QA');
     await page.getByRole('button', { name: 'Create team' }).click();

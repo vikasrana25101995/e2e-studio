@@ -8,6 +8,11 @@ const api = {
     set: (projectId: string, key: string, value: string) => ipcRenderer.invoke('secrets:set', projectId, key, value) as Promise<void>,
     remove: (projectId: string, key: string) => ipcRenderer.invoke('secrets:remove', projectId, key) as Promise<void>,
   },
+  auth: {
+    getItem: (key: string) => ipcRenderer.invoke('auth:get', key) as Promise<string | null>,
+    setItem: (key: string, value: string) => ipcRenderer.invoke('auth:set', key, value) as Promise<void>,
+    removeItem: (key: string) => ipcRenderer.invoke('auth:remove', key) as Promise<void>,
+  },
   runs: {
     start: (req: RunRequest) => ipcRenderer.invoke('runs:start', req) as Promise<void>,
     onEvent: (runId: string, cb: (e: RunEvent) => void) => {

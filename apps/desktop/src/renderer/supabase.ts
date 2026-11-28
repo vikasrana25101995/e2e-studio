@@ -6,4 +6,5 @@ if (!url || !anonKey) {
   throw new Error('VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY must be set (see apps/desktop/.env.example)');
 }
 
-export const db = createClient(url, anonKey);
+// Session lives in main's safeStorage-encrypted auth.json, not in renderer localStorage (Plan 3a ruling).
+export const db = createClient(url, anonKey, { auth: { storage: window.e2e.auth } });
