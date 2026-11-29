@@ -1,8 +1,5 @@
 # Plan 6 follow-ups
 
-## Still open from earlier plans
-- Packaging (Playwright + browser in the app), Electron hardening, `{{secret}}` confinement, "Download browser" action.
-
 ## Minors
 - Invites are not emailed; the invitee sees them in the app after signing in with that address. An invite matches only a confirmed email (auth.users.email_confirmed_at).
 - Every heartbeat (an UPDATE on runs every 15s) makes each open Runs panel for that test re-fetch its history.
@@ -20,6 +17,7 @@
 - The outbox flushes only on start and on the browser `online` event; if the server is down while the network is up, queued results wait for the next start.
 - The outbox keeps an entry on an expired-token error (`JWT expired`, `invalid JWT`) and drops other refusals; other token messages are treated as refusals and dropped.
 - The pgTAP suite does not cover demoting the last owner (UPDATE path) or deleting a last owner's auth user.
+- Email confirmation must stay on in hosted Supabase: with confirmations off, an address is confirmed at sign-up, so the confirmed-email invite check does not stop someone signing up with another person's address.
 
 ## Carried from Plan 5
 - Try-run screenshot blob URLs are not revoked (a few per editor session).

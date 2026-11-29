@@ -1,0 +1,21 @@
+# Plan 7 follow-ups
+
+## Before a public release
+- Code signing and notarization (macOS), signing (Windows); `identity: null` today.
+- Auto-update.
+- Windows and Linux installers are configured but not built or tested.
+- The live `generate-tests` check (`npm run smoke:fn:live`) needs the owner's approval and an Anthropic key; record its result here once run.
+
+## Minors
+- The renderer still loads from `file://`, so the `GrantFileProtocolExtraPrivileges` fuse stays on; move to a custom protocol to turn it off.
+- Failure screenshots can show a secret typed into a field (pixels cannot be redacted).
+- The packaged app is checked by `smoke:package` (layout, fuses) and a manual list; no automated end-to-end run of the packaged build.
+- No browser ships in the installer; the first run on a machine without Chrome needs "Download browser" (~150 MB).
+- Download browser has no progress indicator; the button shows "Downloading…" until Playwright's installer exits.
+- The secret origin check compares origins only; a secret is typed on any path of `base_url`'s origin.
+- The build is x64 only and uses the default Electron icon.
+- `smoke:package` does not check that `dist/main.cjs` and `dist/runner.cjs` are inside `app.asar`; the manual list covers it.
+- The secret pre-flight is skipped when a caller passes no `secretKeys` (today only main runs secrets).
+- The secret origin check reads the top frame's URL just before typing; a redirect between the check and the fill, or a cross-origin iframe, is not caught.
+- The Download browser note "Browser downloaded. Try again." stays beside the old error until the next run.
+- The "records a failing run…" app e2e test was flaky once more during Plan 7 (it now waits on a missing-field lookup, ~20 s).

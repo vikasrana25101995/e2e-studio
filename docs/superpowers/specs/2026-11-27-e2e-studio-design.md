@@ -32,7 +32,7 @@ Mobile apps, API-only testing, parallel runs, AI auto-fix of failing tests, sche
 ```
 Electron app (.dmg / .exe)
  ├─ Renderer (React + Vite) ...... UI: projects, step editor, AI generator, runs
- ├─ Preload ...................... narrow API: runTest, startRecord, crawl, secrets
+ ├─ Preload ...................... narrow API: runTest, startRecord, crawl, secrets, browser install
  ├─ Main process ................. Supabase session, spawns runner, secret storage
  └─ utilityProcess: runner ....... Playwright; step events → main → renderer → Supabase
 Supabase
@@ -74,7 +74,7 @@ supabase/              migrations (tables + RLS), functions/generate-tests, test
 - A team always keeps at least one owner (trigger on `team_members`).
 - RLS on every table: a row is visible/writable only to members of its team (via `team_members`).
 - Monthly usage = `SUM(input_tokens + output_tokens)` from `ai_usage` for the current calendar month; no separate counter.
-- **Secret variables** (e.g. passwords) are stored only locally via Electron `safeStorage`, keyed by project id. They never reach Supabase.
+- **Secret variables** (e.g. passwords) are stored only locally via Electron `safeStorage`, keyed by project id. They never reach Supabase. A secret may be used only as a `fill` or `select` value, and the runner types it only while the page is on `base_url`'s origin; any other use fails the run before a browser starts.
 
 ## 5. Step format (`packages/steps`)
 
@@ -179,13 +179,13 @@ UI: step events over IPC → live ✓ / ✗; teammates' Runs panels update live 
 | Run | Target not found | Error lists locators tried + screenshot |
 | Run | Step timeout | Timeout error; per-test step timeout setting; main-side watchdog kills a stuck runner |
 | Run | Missing variable | Fail in pre-flight, browser not launched |
-| Runner | Crash / Chromium launch failure | Main catches process `exit` → `failed: runner crashed`; missing browser → "Download browser" action |
+| Runner | Crash / Chromium launch failure | Main catches process `exit` → `failed: runner crashed`; missing browser → "Download browser" action (Playwright's installer; packaged builds keep browsers in the app's user data) |
 | Runner | App quit mid-run | On startup, own `running` runs with heartbeat > 60s old → `failed: interrupted` |
 | Supabase | Offline | Banner; editing disabled; step and status writes that fail for a network reason are queued on this computer and sent when back online (failure screenshots stay "upload pending") |
 | Storage | Screenshot upload fails | Run status unaffected; screenshot kept locally, marked "upload pending" |
 | Auth | Cross-team access | Blocked by RLS; Edge Function checks team from JWT |
 
-**Security:** Claude key only in Edge Function secrets. Secrets only in `safeStorage`. Renderer: `contextIsolation: true`, `nodeIntegration: false`; only the preload API is exposed.
+**Security:** Claude key only in Edge Function secrets. Secrets only in `safeStorage` (refused on Linux without a keyring). Renderer: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`; only the preload API is exposed; CSP allows only the Supabase project the app was built for. Main: single instance, every permission denied, no new windows, navigation or webviews. Packaged builds set Electron fuses (no RunAsNode, NODE_OPTIONS or --inspect; asar integrity; load only from asar).
 
 ## 8. Testing
 
