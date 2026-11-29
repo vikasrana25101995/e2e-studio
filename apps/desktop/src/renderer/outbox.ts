@@ -11,10 +11,17 @@ export const isNetworkError = (e: unknown): boolean =>
   (typeof navigator !== 'undefined' && navigator.onLine === false) ||
   /Failed to fetch|NetworkError|fetch failed|Load failed/i.test(e instanceof Error ? e.message : String(e));
 
+/** An expired or invalid session after a long offline spell: keep the entry and retry after the next sign-in refresh. */
+export const isAuthError = (e: unknown): boolean => {
+  const status = (e as { status?: unknown } | null)?.status;
+  return status === 401 || /JWT|\b401\b|not authenticated/i.test(e instanceof Error ? e.message : String((e as { message?: unknown } | null)?.message ?? e));
+};
+
 export function createOutbox(store: Store, key = 'e2e-outbox') {
   const read = (): OutboxEntry[] => {
     try {
-      return JSON.parse(store.getItem(key) ?? '[]') as OutboxEntry[];
+      const v: unknown = JSON.parse(store.getItem(key) ?? '[]');
+      return Array.isArray(v) ? (v as OutboxEntry[]) : [];
     } catch {
       return [];
     }
@@ -36,7 +43,7 @@ export function createOutbox(store: Store, key = 'e2e-outbox') {
               await send(next);
               sent++;
             } catch (e) {
-              if (isNetworkError(e)) break;
+              if (isNetworkError(e) || isAuthError(e)) break;
               dropped++;
             }
             write(read().slice(1));

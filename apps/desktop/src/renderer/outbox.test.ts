@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createOutbox, isNetworkError, type OutboxEntry } from './outbox.ts';
+import { createOutbox, isAuthError, isNetworkError, type OutboxEntry } from './outbox.ts';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -62,5 +62,24 @@ describe('outbox', () => {
     expect(isNetworkError(new TypeError('Failed to fetch'))).toBe(true);
     expect(isNetworkError(new Error('fetch failed'))).toBe(true);
     expect(isNetworkError(new Error('new row violates row-level security policy'))).toBe(false);
+  });
+
+  it('keeps the entry and stops when the session has expired', async () => {
+    const box = createOutbox(memory());
+    box.push(steps('a'));
+    box.push(steps('b'));
+    expect(await box.flush(async () => { throw new Error('JWT expired'); })).toEqual({ sent: 0, dropped: 0 });
+    expect(box.size()).toBe(2);
+    expect(isAuthError({ status: 401, message: 'x' })).toBe(true);
+    expect(isAuthError(new Error('new row violates row-level security policy'))).toBe(false);
+  });
+
+  it('ignores stored JSON that is not a list', () => {
+    const store = memory();
+    store.setItem('e2e-outbox', 'null');
+    const box = createOutbox(store);
+    expect(box.size()).toBe(0);
+    box.push(steps('a'));
+    expect(box.size()).toBe(1);
   });
 });
