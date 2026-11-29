@@ -1,10 +1,10 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { existsSync } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { TestCase } from '@e2e-studio/steps';
-import { runTest, type StepResult } from './run.ts';
+import { NO_BROWSER, type TestCase } from '@e2e-studio/steps';
+import { launchBrowser, runTest, type StepResult } from './run.ts';
 
 const baseUrl = new URL('../test/fixtures/', import.meta.url).href;
 let outDir: string;
@@ -97,5 +97,26 @@ describe('runTest', () => {
     expect(r.steps[1]).toMatchObject({ status: 'failed' });
     expect(r.error).toMatch(/^Secret not typed: the page is not on /);
     expect(r.error).not.toContain('hunter2');
+  });
+});
+
+describe('launchBrowser', () => {
+  beforeEach(() => {
+    delete process.env.E2E_BROWSER_CHANNEL;
+  });
+  const missing = (msg: string) => () => Promise.reject(new Error(msg));
+
+  it('reports NO_BROWSER when neither bundled Chromium nor Chrome starts', async () => {
+    let calls = 0;
+    const launch = async (o: { channel?: string }) => {
+      calls++;
+      throw new Error(o.channel ? `Chromium distribution 'chrome' is not found at /Applications/Google Chrome.app` : "Executable doesn't exist at /x/chrome");
+    };
+    await expect(launchBrowser(true, launch as never)).rejects.toThrow(NO_BROWSER);
+    expect(calls).toBe(2);
+  });
+
+  it('passes other launch errors through', async () => {
+    await expect(launchBrowser(true, missing('spawn EACCES') as never)).rejects.toThrow('spawn EACCES');
   });
 });

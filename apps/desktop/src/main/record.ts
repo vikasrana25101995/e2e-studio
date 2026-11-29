@@ -2,14 +2,14 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { utilityProcess } from 'electron';
 import { z } from 'zod';
-import { parseCodegen, type Step } from '@e2e-studio/steps';
+import { NO_BROWSER, parseCodegen, type Step } from '@e2e-studio/steps';
 
 export const RecordRequestSchema = z.object({ baseUrl: z.url({ protocol: /^https?$/ }) });
 export type RecordStart = z.infer<typeof RecordRequestSchema>;
 export interface Recording { steps: Step[]; warnings: string[] }
 
 // Same signal as the runner's launchBrowser fallback (packages/runner/src/run.ts); kept here so main never loads playwright.
-const MISSING_BROWSER = /Executable doesn't exist|does not support/i;
+const MISSING_BROWSER = /Executable doesn't exist|does not support|is not found/i;
 
 export const codegenArgs = (baseUrl: string, outFile: string, channel?: string) => [
   'codegen', '--target', 'javascript', '-o', outFile, ...(channel ? ['--channel', channel] : []), baseUrl,
@@ -61,6 +61,7 @@ export function createRecordHost(opts: { cliPath: () => string; tmpDir: string; 
           if (r.code !== 0 && !channel && MISSING_BROWSER.test(r.stderr)) {
             r = await runCodegen(cliPath, codegenArgs(baseUrl, out, 'chrome'));
           }
+          if (r.code !== 0 && MISSING_BROWSER.test(r.stderr)) throw new Error(NO_BROWSER);
           if (r.code !== 0) throw new Error(`Recorder failed: ${r.stderr.trim().split('\n')[0] || `exit code ${r.code}`}`);
           source = await readFile(out, 'utf8').catch(() => '');
         }

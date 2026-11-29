@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { chromium, type Browser } from 'playwright';
-import { findMissingVars, findSecretMisuse, sameOrigin, substituteStep, usesSecret, type TestCase, type Vars } from '@e2e-studio/steps';
+import { chromium, type Browser, type LaunchOptions } from 'playwright';
+import { NO_BROWSER, findMissingVars, findSecretMisuse, sameOrigin, substituteStep, usesSecret, type TestCase, type Vars } from '@e2e-studio/steps';
 import { executeStep } from './execute.ts';
 
 export type StepStatus = 'passed' | 'failed' | 'skipped';
@@ -34,15 +34,22 @@ export const withTrailingSlash = (u: string) => (u.endsWith('/') ? u : u + '/');
 
 const firstLine = (e: unknown) => (e instanceof Error ? e.message : String(e)).split('\n')[0];
 
-export async function launchBrowser(headless: boolean): Promise<Browser> {
+const MISSING_BROWSER = /Executable doesn't exist|does not support|is not found/i;
+
+export async function launchBrowser(headless: boolean, launch: (o: LaunchOptions) => Promise<Browser> = (o) => chromium.launch(o)): Promise<Browser> {
   const channel = process.env.E2E_BROWSER_CHANNEL;
-  if (channel) return chromium.launch({ headless, channel });
+  if (channel) return launch({ headless, channel });
   try {
-    return await chromium.launch({ headless });
+    return await launch({ headless });
   } catch (e) {
     // Bundled Chromium missing/unsupported (e.g. macOS 13): fall back to installed Google Chrome.
-    if (!/Executable doesn't exist|does not support/i.test(String(e))) throw e;
-    return chromium.launch({ headless, channel: 'chrome' });
+    if (!MISSING_BROWSER.test(String(e))) throw e;
+    try {
+      return await launch({ headless, channel: 'chrome' });
+    } catch (e2) {
+      if (MISSING_BROWSER.test(String(e2))) throw new Error(NO_BROWSER);
+      throw e2;
+    }
   }
 }
 

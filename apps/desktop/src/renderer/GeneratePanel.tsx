@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { TestCase } from '@e2e-studio/steps';
 import { describeStep } from '@e2e-studio/steps';
 import { AiError, generateTests, getAiBudget, saveDrafts, type AiBudget, type AiInputKind, type Project, type Rejected } from './data.ts';
+import { DownloadBrowser } from './DownloadBrowser.tsx';
 import { db } from './supabase.ts';
 
 export interface Assist { text: string; elements: string[] }
@@ -195,6 +196,7 @@ export function GeneratePanel(props: { project: Project; onSaved: () => void; on
         {busy && <span className="muted">{busy}</span>}
       </div>
       {error && <p role="alert" className="error">{error}</p>}
+      <DownloadBrowser error={error} />
       {result && (
         <div role="status">
           <p>Saved {result.saved} draft test(s). Open each one to review it, then press Save.</p>

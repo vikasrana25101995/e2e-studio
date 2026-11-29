@@ -19,6 +19,7 @@ const api = {
   crawl: {
     start: (req: CrawlStart) => ipcRenderer.invoke('crawl:start', req) as Promise<CrawlResult>,
   },
+  browser: { install: () => ipcRenderer.invoke('browser:install') as Promise<void> },
   record: {
     start: (req: RecordStart) => ipcRenderer.invoke('record:start', req) as Promise<Recording>,
   },

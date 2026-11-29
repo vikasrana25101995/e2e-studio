@@ -16,6 +16,7 @@ vi.mock('electron', () => ({
   },
 }));
 
+import { NO_BROWSER } from '@e2e-studio/steps';
 import { codegenArgs, createRecordHost } from './record.ts';
 
 const SOURCE = [
@@ -69,6 +70,18 @@ describe('createRecordHost', () => {
     expect(second.args).toContain('--channel');
     second.emit('exit', 0);
     await expect(p).resolves.toEqual({ steps: [], warnings: [] });
+  });
+
+  it('reports NO_BROWSER when neither bundled Chromium nor Chrome exists', async () => {
+    const host = createRecordHost({ cliPath: () => 'cli.js', tmpDir });
+    const p = host.record({ baseUrl: 'http://127.0.0.1:3000/' });
+    const first = await nextChild(1);
+    first.stderr.emit('data', Buffer.from("browserType.launch: Executable doesn't exist at /x\n"));
+    first.emit('exit', 1);
+    const second = await nextChild(2);
+    second.stderr.emit('data', Buffer.from("Chromium distribution 'chrome' is not found\n"));
+    second.emit('exit', 1);
+    await expect(p).rejects.toThrow(NO_BROWSER);
   });
 
   it('reports other failures and allows one recording at a time', async () => {

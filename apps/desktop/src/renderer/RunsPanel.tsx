@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { describeStep } from '@e2e-studio/steps';
 import { listRuns, listRunSteps, screenshotUrl, watchRuns, watchRunSteps, type RunRow, type RunStepRow, type TestRow } from './data.ts';
 import type { LiveRun } from './runFlow.ts';
+import { DownloadBrowser } from './DownloadBrowser.tsx';
 import { db } from './supabase.ts';
 
 const MARK = { passed: '✓', failed: '✗', skipped: '–' } as const;
@@ -62,6 +63,7 @@ export function RunsPanel({ test, live }: { test: TestRow; live: LiveRun | null 
             {live.status === 'running' ? 'Running…' : `Run ${live.status}`}
             {live.error ? `: ${live.error}` : ''}
           </p>
+          <DownloadBrowser error={live.error} />
           <StepList
             test={test}
             steps={live.steps.map((s) => ({ index: s.index, status: s.status, error: s.error ?? null, screenshot_path: s.screenshotPath ?? null, uploadFailed: s.uploadFailed }))}

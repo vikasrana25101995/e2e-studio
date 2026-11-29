@@ -4,6 +4,7 @@ import { deleteTest, getTest, listVariables, saveTest, type Project } from './da
 import type { Assist } from './GeneratePanel.tsx';
 import { tryRun, type LiveRun } from './runFlow.ts';
 import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTimeout, setField, validateSteps, type Action } from './stepForm.ts';
+import { DownloadBrowser } from './DownloadBrowser.tsx';
 import { db } from './supabase.ts';
 
 const MARK = { passed: '✓', failed: '✗', skipped: '–' } as const;
@@ -180,10 +181,13 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
       </div>
       </fieldset>
       {trial && (
-        <p role="status">
-          {trial.status === 'running' ? 'Try run running…' : `Try run ${trial.status}`}
-          {trial.error ? `: ${trial.error}` : ''}
-        </p>
+        <>
+          <p role="status">
+            {trial.status === 'running' ? 'Try run running…' : `Try run ${trial.status}`}
+            {trial.error ? `: ${trial.error}` : ''}
+          </p>
+          <DownloadBrowser error={trial.error} />
+        </>
       )}
       {errorList}
       <fieldset disabled={trying} className="plain">
