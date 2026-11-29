@@ -51,10 +51,10 @@ export function findSecretMisuse(steps: Step[], secretKeys: string[]): string | 
 export const usesSecret = (step: Step, secretKeys: string[]) =>
   Object.entries(step).some(([k, v]) => k !== 'action' && typeof v === 'string' && secretsIn(v, secretKeys).length > 0);
 
-/** Opaque origins (about:blank, file:, data:) never match, so a secret is never typed there. */
 /** Spec §7: the one message every "no browser" failure carries, so the UI can offer "Download browser". */
 export const NO_BROWSER = 'No browser found: download one with the Download browser button, or install Google Chrome';
 
+/** Opaque origins (about:blank, file:, data:) never match, so a secret is never typed there. */
 export function sameOrigin(pageUrl: string, baseUrl: string): boolean {
   const origin = new URL(pageUrl).origin;
   return origin !== 'null' && origin === new URL(baseUrl).origin;
