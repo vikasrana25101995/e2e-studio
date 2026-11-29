@@ -4,6 +4,7 @@ import {
   AiError,
   acceptInvite,
   createProject,
+  createRun,
   createTeam,
   declineInvite,
   deleteTest,
@@ -19,12 +20,15 @@ import {
   listTests,
   listVariables,
   myInvites,
+  recordSteps,
   removeMember,
   revokeInvite,
   saveDrafts,
   saveTest,
   setMemberRole,
   setVariable,
+  watchRuns,
+  watchRunSteps,
 } from './data.ts';
 
 async function newUser() {
@@ -32,6 +36,7 @@ async function newUser() {
   const email = `int-${crypto.randomUUID()}@example.com`;
   const { data, error } = await db.auth.signUp({ email, password: crypto.randomUUID() });
   if (error) throw error;
+  await db.realtime.setAuth(); // signUp (autoconfirm) session is not pushed to Realtime until asked
   return { db, email, id: data.user!.id };
 }
 
@@ -256,5 +261,35 @@ describe('team management', () => {
     const two = await teamWithMember();
     await removeMember(two.a.db, two.teamId, two.b.id);
     expect((await listMembers(two.a.db, two.teamId)).map((m) => m.user_id)).toEqual([two.a.id]);
+  });
+});
+
+describe('realtime', () => {
+  it('tells teammates when a run and its steps change, and tells outsiders nothing', async () => {
+    const a = await newUser();
+    const b = await newUser();
+    const c = await newUser();
+    const teamId = await createTeam(a.db, 'Live');
+    await inviteMember(a.db, teamId, b.email);
+    await acceptInvite(b.db, teamId);
+    const p = await createProject(a.db, teamId, 'Web', 'http://localhost:3000');
+    const testId = await saveTest(a.db, { projectId: p.id, title: 'Live', status: 'saved', steps: [{ action: 'goto', url: 'x' }] });
+
+    let teammate = 0;
+    let outsider = 0;
+    const offs: (() => void)[] = [];
+    await new Promise<void>((ready) => offs.push(watchRuns(b.db, testId, () => teammate++, ready)));
+    await new Promise<void>((ready) => offs.push(watchRuns(c.db, testId, () => outsider++, ready)));
+
+    const runId = await createRun(a.db, testId);
+    await expect.poll(() => teammate, { timeout: 10_000 }).toBeGreaterThan(0);
+
+    let steps = 0;
+    await new Promise<void>((ready) => offs.push(watchRunSteps(b.db, runId, () => steps++, ready)));
+    await recordSteps(a.db, runId, [{ index: 0, status: 'passed', error: null, screenshot_path: null }]);
+    await expect.poll(() => steps, { timeout: 10_000 }).toBe(1);
+
+    expect(outsider).toBe(0);
+    offs.forEach((off) => off());
   });
 });

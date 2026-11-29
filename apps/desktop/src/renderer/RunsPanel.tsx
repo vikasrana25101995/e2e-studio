@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { describeStep } from '@e2e-studio/steps';
-import { listRuns, listRunSteps, screenshotUrl, type RunRow, type RunStepRow, type TestRow } from './data.ts';
+import { listRuns, listRunSteps, screenshotUrl, watchRuns, watchRunSteps, type RunRow, type RunStepRow, type TestRow } from './data.ts';
 import type { LiveRun } from './runFlow.ts';
 import { db } from './supabase.ts';
 
@@ -14,6 +14,8 @@ export function RunsPanel({ test, live }: { test: TestRow; live: LiveRun | null 
   const [openRun, setOpenRun] = useState<string | null>(null);
   const [openSteps, setOpenSteps] = useState<RunStepRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [runsTick, setRunsTick] = useState(0);
+  const [stepsTick, setStepsTick] = useState(0);
   const finishedRun = live && live.status !== 'running' ? live.runId : null;
 
   useEffect(() => {
@@ -24,10 +26,22 @@ export function RunsPanel({ test, live }: { test: TestRow; live: LiveRun | null 
     return () => {
       cancelled = true;
     };
-  }, [test.id, finishedRun]);
+  }, [test.id, finishedRun, runsTick]);
 
   useEffect(() => {
-    setOpenSteps([]);
+    const bump = () => setRunsTick((t) => t + 1);
+    return watchRuns(db, test.id, bump, bump);
+  }, [test.id]);
+
+  useEffect(() => {
+    if (!openRun) return;
+    const bump = () => setStepsTick((t) => t + 1);
+    return watchRunSteps(db, openRun, bump, bump);
+  }, [openRun]);
+
+  useEffect(() => setOpenSteps([]), [openRun]);
+
+  useEffect(() => {
     if (!openRun) return;
     let cancelled = false;
     listRunSteps(db, openRun)
@@ -36,7 +50,7 @@ export function RunsPanel({ test, live }: { test: TestRow; live: LiveRun | null 
     return () => {
       cancelled = true;
     };
-  }, [openRun]);
+  }, [openRun, stepsTick]);
 
   return (
     <section aria-label={`Runs for ${test.title}`}>

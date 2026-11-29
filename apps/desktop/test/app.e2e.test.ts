@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createTeam, inviteMember } from '../src/renderer/data.ts';
+import { beatRun, createProject, createRun, createTeam, inviteMember, recordSteps, saveTest, updateRun } from '../src/renderer/data.ts';
 
 const appDir = fileURLToPath(new URL('..', import.meta.url));
 let app: ElectronApplication;
@@ -464,5 +464,27 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: 'Leave team' }).click();
     await page.getByRole('alert').filter({ hasText: 'a team needs at least one owner' }).waitFor();
     await page.getByRole('button', { name: 'Close team settings' }).click();
+  });
+
+  it('shows a teammate’s run live, without a reload', async () => {
+    const peer = await peerUser();
+    const teamId = await createTeam(peer.db, 'Live QA');
+    const project = await createProject(peer.db, teamId, 'Shared web', 'http://localhost:3000');
+    const testId = await saveTest(peer.db, { projectId: project.id, title: 'Shared login', status: 'saved', steps: [{ action: 'goto', url: 'login' }] });
+    await inviteMember(peer.db, teamId, email);
+    await page.reload();
+    await page.getByRole('button', { name: 'Join Live QA' }).click();
+    await page.getByLabel('Team', { exact: true }).selectOption({ label: 'Live QA' });
+    await page.getByRole('button', { name: 'Shared web' }).click();
+    await page.getByRole('button', { name: 'Runs for Shared login' }).click();
+    await page.getByText('No runs yet.').waitFor();
+
+    const runId = await createRun(peer.db, testId);
+    await beatRun(peer.db, runId);
+    await page.getByRole('button', { name: /— running/ }).click();
+    await recordSteps(peer.db, runId, [{ index: 0, status: 'passed', error: null, screenshot_path: null }]);
+    await updateRun(peer.db, runId, { status: 'passed', error: null, duration_ms: 42 });
+    await page.getByRole('button', { name: /\(42 ms\) — passed/ }).waitFor({ timeout: 15_000 });
+    await expect.poll(() => page.getByLabel('passed', { exact: true }).count(), { timeout: 15_000 }).toBe(1);
   });
 });

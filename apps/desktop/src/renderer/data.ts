@@ -231,3 +231,20 @@ export async function getAiBudget(db: SupabaseClient, teamId: string): Promise<A
   const row = rows?.[0];
   return row ? { used: Number(row.used), limit: Number(row.monthly_limit) } : null;
 }
+
+/** Spec §6.5: teammates see runs change live. RLS still filters what each client receives. */
+function watch(db: SupabaseClient, table: 'runs' | 'run_steps', filter: string, onChange: () => void, onReady?: () => void): () => void {
+  const channel = db
+    .channel(`${table}:${filter}:${crypto.randomUUID()}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table, filter }, () => onChange())
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') onReady?.();
+    });
+  return () => void db.removeChannel(channel);
+}
+
+export const watchRuns = (db: SupabaseClient, testId: string, onChange: () => void, onReady?: () => void) =>
+  watch(db, 'runs', `test_id=eq.${testId}`, onChange, onReady);
+
+export const watchRunSteps = (db: SupabaseClient, runId: string, onChange: () => void, onReady?: () => void) =>
+  watch(db, 'run_steps', `run_id=eq.${runId}`, onChange, onReady);
