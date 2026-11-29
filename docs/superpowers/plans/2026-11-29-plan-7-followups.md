@@ -12,6 +12,7 @@
 - The packaged app is checked by `smoke:package` (layout, fuses) and a manual list; no automated end-to-end run of the packaged build.
 - No browser ships in the installer; the first run on a machine without Chrome needs "Download browser" (~150 MB).
 - Download browser has no progress indicator; the button shows "Downloading…" until Playwright's installer exits.
+- Download browser fails on macOS 13: Playwright 1.65 has no Chromium for it, so those machines need Google Chrome. The app shows Playwright's raw error beside the banner; a friendlier message or a macOS minimum version is still to do.
 - The secret origin check compares origins only; a secret is typed on any path of `base_url`'s origin.
 - The build is x64 only and uses the default Electron icon.
 - The secret pre-flight is skipped when a caller passes no `secretKeys` (today only main runs secrets).
