@@ -1,16 +1,30 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { createProject, createTeam, failInterruptedRuns, listProjects, listTeams, type Project, type Team } from './data.ts';
+import {
+  acceptInvite,
+  createProject,
+  createTeam,
+  declineInvite,
+  failInterruptedRuns,
+  listProjects,
+  listTeams,
+  myInvites,
+  type Invite,
+  type Project,
+  type Team,
+} from './data.ts';
 import { ProjectView } from './ProjectView.tsx';
 import { db } from './supabase.ts';
+import { TeamPanel } from './TeamPanel.tsx';
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function Workspace({ email }: { email: string }) {
+export function Workspace({ email, userId }: { email: string; userId: string }) {
   const [teams, setTeams] = useState<Team[] | null>(null);
   const [teamId, setTeamId] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [showTeam, setShowTeam] = useState(false);
 
   const loadTeams = () => {
     setError(null);
@@ -47,6 +61,7 @@ export function Workspace({ email }: { email: string }) {
   }, [teamId]);
 
   const project = projects.find((p) => p.id === projectId) ?? null;
+  const team = teams?.find((t) => t.id === teamId) ?? null;
 
   return (
     <div className="app">
@@ -59,11 +74,18 @@ export function Workspace({ email }: { email: string }) {
             ))}
           </select>
         )}
+        {team && <button onClick={() => setShowTeam((s) => !s)}>Team settings</button>}
         <span className="spacer" />
         <span className="muted">{email}</span>
         <button onClick={() => void db.auth.signOut({ scope: 'local' })}>Sign out</button>
       </header>
       {error && <p role="alert" className="error">{error}</p>}
+      <Invites
+        onJoined={(id) => {
+          setTeamId(id);
+          void loadTeams();
+        }}
+      />
       {teams === null ? (
         <p className="muted">Loading…</p>
       ) : teams.length === 0 ? (
@@ -98,7 +120,24 @@ export function Workspace({ email }: { email: string }) {
               />
             )}
           </nav>
-          <main>{project ? <ProjectView key={project.id} project={project} /> : <p className="muted">Select or create a project.</p>}</main>
+          <main>
+            {showTeam && team && (
+              <TeamPanel
+                key={team.id}
+                team={team}
+                userId={userId}
+                onClose={() => setShowTeam(false)}
+                onLeft={() => {
+                  setShowTeam(false);
+                  setTeamId(null);
+                  void loadTeams();
+                }}
+              />
+            )}
+            <div hidden={showTeam && !!team}>
+              {project ? <ProjectView key={project.id} project={project} /> : <p className="muted">Select or create a project.</p>}
+            </div>
+          </main>
         </div>
       )}
     </div>
@@ -154,5 +193,41 @@ function NewProject(props: { teamId: string; onCreated: (p: Project) => void; on
       </label>
       <button type="submit">Add project</button>
     </form>
+  );
+}
+
+function Invites({ onJoined }: { onJoined: (teamId: string) => void }) {
+  const [invites, setInvites] = useState<Invite[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => myInvites(db).then(setInvites).catch((e) => setError(messageOf(e)));
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  async function answer(i: Invite, join: boolean) {
+    setError(null);
+    try {
+      if (join) await acceptInvite(db, i.team_id);
+      else await declineInvite(db, i.team_id, i.email);
+      if (join) onJoined(i.team_id);
+    } catch (e) {
+      setError(messageOf(e));
+    }
+    await load();
+  }
+
+  if (invites.length === 0 && !error) return null;
+  return (
+    <section aria-label="Team invites" className="stack">
+      {error && <p role="alert" className="error">{error}</p>}
+      {invites.map((i) => (
+        <div key={i.team_id} className="banner">
+          You are invited to join {i.team_name}.
+          <button className="primary" aria-label={`Join ${i.team_name}`} onClick={() => void answer(i, true)}>Join</button>
+          <button aria-label={`Decline ${i.team_name}`} onClick={() => void answer(i, false)}>Decline</button>
+        </div>
+      ))}
+    </section>
   );
 }

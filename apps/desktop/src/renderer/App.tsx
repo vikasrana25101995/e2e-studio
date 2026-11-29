@@ -14,5 +14,5 @@ export function App() {
   }, []);
 
   if (session === undefined) return <p className="muted">Loading…</p>;
-  return session ? <Workspace email={session.user.email ?? ''} /> : <AuthScreen />;
+  return session ? <Workspace email={session.user.email ?? ''} userId={session.user.id} /> : <AuthScreen />;
 }

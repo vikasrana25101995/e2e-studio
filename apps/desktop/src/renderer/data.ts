@@ -18,8 +18,41 @@ export const createTeam = (db: SupabaseClient, name: string) => q<string>(db.rpc
 export const listTeams = (db: SupabaseClient) =>
   q<Team[]>(db.from('teams').select('id, name, monthly_token_limit').order('created_at'));
 
-export async function addTeamMember(db: SupabaseClient, teamId: string, email: string): Promise<void> {
-  await q(db.rpc('add_team_member', { p_team: teamId, p_email: email }));
+export interface Member { user_id: string; email: string; role: 'owner' | 'member' }
+export interface Invite { team_id: string; team_name: string; email: string; created_at: string }
+
+/** Same result whether or not the email has an account (spec §6.1); a repeat invite is a no-op. */
+export async function inviteMember(db: SupabaseClient, teamId: string, email: string): Promise<void> {
+  await q(
+    db.from('team_invites').upsert({ team_id: teamId, email: email.trim().toLowerCase() }, { onConflict: 'team_id,email', ignoreDuplicates: true }),
+  );
+}
+
+export const listTeamInvites = async (db: SupabaseClient, teamId: string) =>
+  (await q<{ email: string }[]>(db.from('team_invites').select('email').eq('team_id', teamId).order('created_at'))).map((i) => i.email);
+
+export async function revokeInvite(db: SupabaseClient, teamId: string, email: string): Promise<void> {
+  await q(db.from('team_invites').delete().eq('team_id', teamId).eq('email', email));
+}
+
+export const myInvites = (db: SupabaseClient) => q<Invite[]>(db.rpc('my_invites'));
+
+export async function acceptInvite(db: SupabaseClient, teamId: string): Promise<void> {
+  await q(db.rpc('accept_invite', { p_team: teamId }));
+}
+
+export const declineInvite = revokeInvite;
+
+export const listMembers = (db: SupabaseClient, teamId: string) => q<Member[]>(db.rpc('team_roster', { p_team: teamId }));
+
+export async function setMemberRole(db: SupabaseClient, teamId: string, userId: string, role: Member['role']): Promise<void> {
+  // .single() turns an RLS no-op (0 rows) into an error.
+  await q(db.from('team_members').update({ role }).eq('team_id', teamId).eq('user_id', userId).select('user_id').single());
+}
+
+/** Also how a user leaves: pass their own id. */
+export async function removeMember(db: SupabaseClient, teamId: string, userId: string): Promise<void> {
+  await q(db.from('team_members').delete().eq('team_id', teamId).eq('user_id', userId).select('user_id').single());
 }
 
 export const listProjects = (db: SupabaseClient, teamId: string) =>

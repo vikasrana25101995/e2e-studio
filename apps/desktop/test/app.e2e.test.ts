@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 import { _electron as electron, type ElectronApplication, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTeam, inviteMember } from '../src/renderer/data.ts';
 
 const appDir = fileURLToPath(new URL('..', import.meta.url));
 let app: ElectronApplication;
@@ -17,6 +18,15 @@ let server: Server;
 let fixtureUrl: string;
 let recordFixture: string;
 const fixtures = fileURLToPath(new URL('../../../packages/runner/test/fixtures/', import.meta.url));
+
+/** A second user driven from the test, outside the app. */
+async function peerUser() {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+  const peerEmail = `peer-${crypto.randomUUID()}@example.com`;
+  const { error } = await db.auth.signUp({ email: peerEmail, password: crypto.randomUUID() });
+  if (error) throw error;
+  return { db, email: peerEmail };
+}
 
 beforeAll(async () => {
   server = createServer((req, res) => {
@@ -422,5 +432,33 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: /— passed/ }).first().waitFor();
     await page.getByRole('button', { name: 'Runs for Login works' }).click();
     await expect.poll(() => page.getByRole('button', { name: /— passed/ }).count()).toBeGreaterThanOrEqual(2);
+  });
+
+  it('joins a team by invite, sees the roster, and leaves', async () => {
+    const peer = await peerUser();
+    const teamId = await createTeam(peer.db, 'Partner QA');
+    await inviteMember(peer.db, teamId, email);
+    await page.reload();
+    await page.getByRole('button', { name: 'Join Partner QA' }).click();
+    await page.getByLabel('Team', { exact: true }).selectOption({ label: 'Partner QA' });
+    await page.getByRole('button', { name: 'Team settings' }).click();
+    await page.getByRole('cell', { name: peer.email }).waitFor();
+    expect(await page.getByLabel('Invite by email').count()).toBe(0); // members cannot invite
+    page.once('dialog', (d) => void d.accept());
+    await page.getByRole('button', { name: 'Leave team' }).click();
+    await expect.poll(() => page.getByLabel('Team', { exact: true }).count()).toBe(0); // one team left, so no selector
+  });
+
+  it('lets an owner invite and revoke, and refuses to let the last owner leave', async () => {
+    await page.getByRole('button', { name: 'Team settings' }).click();
+    await page.getByLabel('Invite by email').fill('Someone-New@example.com');
+    await page.getByRole('button', { name: 'Invite', exact: true }).click();
+    await page.getByRole('status').filter({ hasText: 'Invite sent to someone-new@example.com' }).waitFor();
+    await page.getByRole('button', { name: 'Revoke invite someone-new@example.com' }).click();
+    await expect.poll(() => page.getByRole('button', { name: 'Revoke invite someone-new@example.com' }).count()).toBe(0);
+    page.once('dialog', (d) => void d.accept());
+    await page.getByRole('button', { name: 'Leave team' }).click();
+    await page.getByRole('alert').filter({ hasText: 'a team needs at least one owner' }).waitFor();
+    await page.getByRole('button', { name: 'Close team settings' }).click();
   });
 });

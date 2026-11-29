@@ -2,29 +2,37 @@ import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import {
   AiError,
-  addTeamMember,
+  acceptInvite,
   createProject,
   createTeam,
+  declineInvite,
   deleteTest,
   deleteVariable,
   generateTests,
   getAiBudget,
   getTest,
+  inviteMember,
+  listMembers,
   listProjects,
+  listTeamInvites,
   listTeams,
   listTests,
   listVariables,
+  myInvites,
+  removeMember,
+  revokeInvite,
   saveDrafts,
   saveTest,
+  setMemberRole,
   setVariable,
 } from './data.ts';
 
 async function newUser() {
   const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
   const email = `int-${crypto.randomUUID()}@example.com`;
-  const { error } = await db.auth.signUp({ email, password: crypto.randomUUID() });
+  const { data, error } = await db.auth.signUp({ email, password: crypto.randomUUID() });
   if (error) throw error;
-  return { db, email };
+  return { db, email, id: data.user!.id };
 }
 
 describe('teams and projects', () => {
@@ -62,7 +70,8 @@ describe('teams and projects', () => {
     const teamId = await createTeam(a.db, 'Shared');
     await createProject(a.db, teamId, 'Web', 'http://localhost:3000/');
     expect(await listProjects(b.db, teamId)).toEqual([]);
-    await addTeamMember(a.db, teamId, b.email);
+    await inviteMember(a.db, teamId, b.email);
+    await acceptInvite(b.db, teamId);
     expect((await listTeams(b.db)).map((t) => t.id)).toEqual([teamId]);
     expect((await listProjects(b.db, teamId)).length).toBe(1);
   });
@@ -176,5 +185,76 @@ describe('AI', () => {
     const id = await saveTest(db, { projectId, title: 'AI', steps: [{ action: 'goto', url: 'a' }], status: 'draft', source: 'ai' });
     await saveTest(db, { id, projectId, title: 'AI 2', steps: [{ action: 'goto', url: 'a' }], status: 'saved' });
     expect(await listTests(db, projectId)).toMatchObject([{ id, title: 'AI 2', status: 'saved', source: 'ai' }]);
+  });
+});
+
+describe('team management', () => {
+  async function teamWithMember() {
+    const a = await newUser();
+    const b = await newUser();
+    const teamId = await createTeam(a.db, 'Crew');
+    await inviteMember(a.db, teamId, b.email.toUpperCase());
+    await acceptInvite(b.db, teamId);
+    return { a, b, teamId };
+  }
+
+  it('invites without revealing accounts and adds nobody until they accept', async () => {
+    const a = await newUser();
+    const b = await newUser();
+    const teamId = await createTeam(a.db, 'Crew');
+    await inviteMember(a.db, teamId, 'nobody-' + crypto.randomUUID() + '@example.com');
+    await inviteMember(a.db, teamId, b.email);
+    await inviteMember(a.db, teamId, b.email); // repeat is a no-op
+    expect(await listTeamInvites(a.db, teamId)).toHaveLength(2);
+    expect(await listTeams(b.db)).toEqual([]);
+    expect(await myInvites(b.db)).toEqual([expect.objectContaining({ team_id: teamId, team_name: 'Crew', email: b.email })]);
+  });
+
+  it('joins on accept and removes the invite', async () => {
+    const { b, teamId } = await teamWithMember();
+    expect((await listTeams(b.db)).map((t) => t.id)).toEqual([teamId]);
+    expect(await myInvites(b.db)).toEqual([]);
+  });
+
+  it('declines an invite, after which it cannot be accepted', async () => {
+    const a = await newUser();
+    const b = await newUser();
+    const teamId = await createTeam(a.db, 'Crew');
+    await inviteMember(a.db, teamId, b.email);
+    await declineInvite(b.db, teamId, b.email);
+    expect(await myInvites(b.db)).toEqual([]);
+    await expect(acceptInvite(b.db, teamId)).rejects.toThrow('no invite for this team');
+  });
+
+  it('lets only owners invite, and owners revoke', async () => {
+    const { a, b, teamId } = await teamWithMember();
+    await expect(inviteMember(b.db, teamId, 'x@example.com')).rejects.toThrow();
+    await inviteMember(a.db, teamId, 'x@example.com');
+    await revokeInvite(a.db, teamId, 'x@example.com');
+    expect(await listTeamInvites(a.db, teamId)).toEqual([]);
+  });
+
+  it('lists the roster for members only', async () => {
+    const { a, b, teamId } = await teamWithMember();
+    const roster = await listMembers(b.db, teamId);
+    expect(roster.map((m) => [m.user_id, m.role]).sort()).toEqual([[a.id, 'owner'], [b.id, 'member']].sort());
+    expect(await listMembers((await newUser()).db, teamId)).toEqual([]);
+  });
+
+  it('keeps an owner: the last owner cannot leave until another is promoted', async () => {
+    const { a, b, teamId } = await teamWithMember();
+    await expect(removeMember(a.db, teamId, a.id)).rejects.toThrow('a team needs at least one owner');
+    await setMemberRole(a.db, teamId, b.id, 'owner');
+    await removeMember(a.db, teamId, a.id);
+    expect(await listTeams(a.db)).toEqual([]);
+  });
+
+  it('lets a member leave and an owner remove a member', async () => {
+    const one = await teamWithMember();
+    await removeMember(one.b.db, one.teamId, one.b.id);
+    expect(await listTeams(one.b.db)).toEqual([]);
+    const two = await teamWithMember();
+    await removeMember(two.a.db, two.teamId, two.b.id);
+    expect((await listMembers(two.a.db, two.teamId)).map((m) => m.user_id)).toEqual([two.a.id]);
   });
 });
