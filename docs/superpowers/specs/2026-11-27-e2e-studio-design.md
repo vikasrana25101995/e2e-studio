@@ -62,6 +62,7 @@ supabase/              migrations (tables + RLS), functions/generate-tests, test
 |---|---|
 | `teams` | id, name |
 | `team_members` | team_id, user_id, role (`owner` \| `member`) |
+| `team_invites` | team_id, email (lower-case), invited_by, created_at |
 | `projects` | id, team_id, name, base_url |
 | `project_variables` | project_id, key, value (non-secret only) |
 | `tests` | id, project_id, title, steps jsonb, `timeout_ms` (null = 10s default, else 1000–120000), source (`ai` \| `manual` \| `recorded`), status (`draft` \| `saved`), created_by, updated_at |
@@ -70,6 +71,7 @@ supabase/              migrations (tables + RLS), functions/generate-tests, test
 | `ai_usage` | id, team_id, user_id, input_tokens, output_tokens, at |
 | `teams.monthly_token_limit` | column on `teams`, admin-only (users cannot update it), default 0 = AI not enabled; raised via SQL / service role |
 
+- A team always keeps at least one owner (trigger on `team_members`).
 - RLS on every table: a row is visible/writable only to members of its team (via `team_members`).
 - Monthly usage = `SUM(input_tokens + output_tokens)` from `ai_usage` for the current calendar month; no separate counter.
 - **Secret variables** (e.g. passwords) are stored only locally via Electron `safeStorage`, keyed by project id. They never reach Supabase.
@@ -122,7 +124,7 @@ Edge Function `generate-tests`:
 5. Insert `ai_usage` with tokens reported by Anthropic (also for failed/retried calls). The function writes it with the service role; users have no write policy. Recording is best-effort and never discards a paid result.
 6. Anthropic errors (auth, 429, credits, network) → `AI_UNAVAILABLE`.
 
-Step 2 reads the budget through the `ai_budget` rpc (security invoker, so non-members get no row → `FORBIDDEN`); step 5 is a service-role insert. Team owners add teammates with the `add_team_member(team, email)` rpc, since clients cannot read `auth.users`. Concurrent requests may exceed the limit by at most one request; accepted.
+Step 2 reads the budget through the `ai_budget` rpc (security invoker, so non-members get no row → `FORBIDDEN`); step 5 is a service-role insert. Team owners invite teammates by email (`team_invites`); inviting looks the same whether or not the email has an account. The invitee sees the invite after signing in with that email and joins with the `accept_invite` rpc, or declines. Members see each other's emails through the `team_roster` rpc, since clients cannot read `auth.users`. Owners promote and remove members, and anyone can leave. Concurrent requests may exceed the limit by at most one request; accepted.
 
 Results are saved as `status = draft`. Nothing AI-generated is saved as `saved` without user review. Drafts support "Try run".
 
@@ -156,10 +158,10 @@ Main runs Playwright's own `cli.js codegen` as a `utilityProcess`, and falls bac
 Run ─► renderer: insert runs (queued → running) ─► main: validate, merge local secrets ─► utilityProcess(runner)
 runner: pre-flight (all {{vars}} resolvable, else fail before launch) → launch browser (headless/headed per setting)
         → execute steps (resolve vars → resolve target → act, default timeout 10s), emitting step events
-renderer: sets status = running, heartbeat every 15s; inserts run_steps;
+renderer: sets status = running, heartbeat every 15s through the `beat_run` rpc (server clock); inserts run_steps;
         on first failure uploads the screenshot to Storage and fills remaining steps as skipped;
         finishes with status + duration_ms
-UI: step events over IPC → live ✓ / ✗ (Realtime view for teammates: deferred)
+UI: step events over IPC → live ✓ / ✗; teammates' Runs panels update live over Realtime (runs, run_steps)
 ```
 
 - Run one test, all tests in a project, or a selection. Tests run sequentially. Runs and run steps are writable only by the user who started them (RLS); teammates can read them.
@@ -179,7 +181,7 @@ UI: step events over IPC → live ✓ / ✗ (Realtime view for teammates: deferr
 | Run | Missing variable | Fail in pre-flight, browser not launched |
 | Runner | Crash / Chromium launch failure | Main catches process `exit` → `failed: runner crashed`; missing browser → "Download browser" action |
 | Runner | App quit mid-run | On startup, own `running` runs with heartbeat > 60s old → `failed: interrupted` |
-| Supabase | Offline | Banner; run results queued locally and uploaded when online; editing disabled |
+| Supabase | Offline | Banner; editing disabled; step and status writes that fail for a network reason are queued on this computer and sent when back online (failure screenshots stay "upload pending") |
 | Storage | Screenshot upload fails | Run status unaffected; screenshot kept locally, marked "upload pending" |
 | Auth | Cross-team access | Blocked by RLS; Edge Function checks team from JWT |
 
