@@ -487,4 +487,14 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: /\(42 ms\) — passed/ }).waitFor({ timeout: 15_000 });
     await expect.poll(() => page.getByLabel('passed', { exact: true }).count(), { timeout: 15_000 }).toBe(1);
   });
+
+  it('shows an offline banner and disables editing until back online', async () => {
+    const addProject = page.getByRole('button', { name: 'Add project' });
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+    await page.getByText('You are offline.').waitFor();
+    expect(await addProject.isDisabled()).toBe(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect.poll(() => addProject.isEnabled()).toBe(true);
+    expect(await page.getByText('You are offline.').count()).toBe(0);
+  });
 });

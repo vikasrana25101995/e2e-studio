@@ -2,15 +2,16 @@ import { createClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
 import type { RunEvent } from '../main/runs.ts';
 import { createProject, createTeam, failInterruptedRuns, getTest, listRuns, listRunSteps, saveTest, screenshotUrl } from './data.ts';
-import { runInApp, type RunnerIpc } from './runFlow.ts';
+import { createOutbox } from './outbox.ts';
+import { QUEUED_NOTE, runInApp, sendQueued, type RunnerIpc } from './runFlow.ts';
 
 const PNG = Uint8Array.from(
   atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='),
   (c) => c.charCodeAt(0),
 );
 
-async function setup() {
-  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
+async function setup(fetchImpl?: typeof fetch) {
+  const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false }, ...(fetchImpl && { global: { fetch: fetchImpl } }) });
   const { error } = await db.auth.signUp({ email: `run-${crypto.randomUUID()}@example.com`, password: crypto.randomUUID() });
   if (error) throw error;
   const teamId = await createTeam(db, 'Runs');
@@ -127,5 +128,34 @@ describe('runInApp', () => {
     const live = await runInApp(db, ipc, { project, test, vars: {}, headed: false, heartbeatMs: 50 });
     const { data } = await db.from('runs').select('heartbeat_at, started_at').eq('id', live.runId).single();
     expect(new Date(data!.heartbeat_at).getTime()).toBeGreaterThan(new Date(data!.started_at).getTime());
+  });
+
+  it('queues results that fail to save offline and sends them once back online', async () => {
+    let offline = false;
+    const { db, project, test } = await setup((input, init) => (offline ? Promise.reject(new TypeError('Failed to fetch')) : fetch(input, init)));
+    const m = new Map<string, string>();
+    const outbox = createOutbox({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) });
+    let cb: ((e: RunEvent) => void) | undefined;
+    const ipc: RunnerIpc = {
+      onEvent: (_id, c) => ((cb = c), () => (cb = undefined)),
+      start: async () =>
+        void setTimeout(() => {
+          offline = true;
+          cb?.({ type: 'step', index: 0, status: 'passed' });
+          cb?.({ type: 'done', status: 'passed', durationMs: 7 });
+        }, 0),
+    };
+
+    const live = await runInApp(db, ipc, { project, test, vars: {}, headed: false, outbox });
+    expect(live.status).toBe('passed');
+    expect(live.error).toContain(QUEUED_NOTE);
+    expect(outbox.size()).toBe(3); // step 0, the skipped steps, the final status
+
+    offline = false;
+    expect(await outbox.flush(sendQueued(db))).toEqual({ sent: 3, dropped: 0 });
+    const [run] = await listRuns(db, test.id);
+    expect(run).toMatchObject({ id: live.runId, status: 'passed', duration_ms: 7 });
+    expect(run.error).toContain(QUEUED_NOTE);
+    expect((await listRunSteps(db, live.runId)).map((s) => s.status)).toEqual(['passed', 'skipped', 'skipped']);
   });
 });

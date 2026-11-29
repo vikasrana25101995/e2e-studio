@@ -12,11 +12,28 @@ import {
   type Project,
   type Team,
 } from './data.ts';
+import { appOutbox } from './outbox.ts';
 import { ProjectView } from './ProjectView.tsx';
+import { sendQueued } from './runFlow.ts';
 import { db } from './supabase.ts';
 import { TeamPanel } from './TeamPanel.tsx';
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function useOnline(): boolean {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  return online;
+}
 
 export function Workspace({ email, userId }: { email: string; userId: string }) {
   const [teams, setTeams] = useState<Team[] | null>(null);
@@ -25,6 +42,11 @@ export function Workspace({ email, userId }: { email: string; userId: string }) 
   const [projectId, setProjectId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showTeam, setShowTeam] = useState(false);
+  const online = useOnline();
+  // Spec §7: queued run results go up on start and whenever the app is back online.
+  useEffect(() => {
+    if (online) void appOutbox().flush(sendQueued(db)).catch(() => {});
+  }, [online]);
 
   const loadTeams = () => {
     setError(null);
@@ -79,7 +101,9 @@ export function Workspace({ email, userId }: { email: string; userId: string }) 
         <span className="muted">{email}</span>
         <button onClick={() => void db.auth.signOut({ scope: 'local' })}>Sign out</button>
       </header>
+      {!online && <p role="status" className="banner">You are offline. Editing is disabled; run results will upload when you are back online.</p>}
       {error && <p role="alert" className="error">{error}</p>}
+      <fieldset className="plain" disabled={!online}>
       <Invites
         onJoined={(id) => {
           setTeamId(id);
@@ -140,6 +164,7 @@ export function Workspace({ email, userId }: { email: string; userId: string }) 
           </main>
         </div>
       )}
+      </fieldset>
     </div>
   );
 }
