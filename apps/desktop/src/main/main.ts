@@ -21,6 +21,8 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // The renderer's run heartbeat must keep its 15s pace while the window is minimised (Plan 3b follow-up).
+      backgroundThrottling: false,
     },
   });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));

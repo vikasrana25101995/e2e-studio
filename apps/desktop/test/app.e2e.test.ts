@@ -73,6 +73,10 @@ describe('desktop app', () => {
     expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').count()).toBe(1);
   });
 
+  it('keeps run heartbeats on pace in a background window', async () => {
+    expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.getBackgroundThrottling())).toBe(false);
+  });
+
   const email = `e2e-${crypto.randomUUID()}@example.com`;
 
   it('creates an account and lands in the workspace', async () => {

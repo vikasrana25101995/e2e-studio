@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Step } from '@e2e-studio/steps';
 import type { RunRequest } from '../main/runRequest.ts';
 import type { RunEvent } from '../main/runs.ts';
-import { createRun, recordSteps, updateRun, uploadScreenshot, type Project, type TestRow } from './data.ts';
+import { beatRun, createRun, recordSteps, updateRun, uploadScreenshot, type Project, type TestRow } from './data.ts';
 
 export interface RunnerIpc {
   start(req: RunRequest): Promise<void>;
@@ -44,11 +44,10 @@ export async function runInApp(db: SupabaseClient, ipc: RunnerIpc, p: RunParams)
   const runId = await createRun(db, p.test.id);
   const live: LiveRun = { runId, status: 'running', steps: [] };
   const emit = () => p.onUpdate?.({ ...live, steps: live.steps.map((s) => ({ ...s })) });
-  const now = () => new Date().toISOString();
 
-  await updateRun(db, runId, { status: 'running', heartbeat_at: now() });
+  await beatRun(db, runId);
   emit();
-  const beat = setInterval(() => void updateRun(db, runId, { heartbeat_at: now() }).catch(() => {}), p.heartbeatMs ?? 15_000);
+  const beat = setInterval(() => void beatRun(db, runId).catch(() => {}), p.heartbeatMs ?? 15_000);
 
   // Step writes run in order; a failed write is remembered, not thrown mid-run.
   let writes = Promise.resolve();

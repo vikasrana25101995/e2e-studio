@@ -157,10 +157,15 @@ export async function createRun(db: SupabaseClient, testId: string): Promise<str
 export async function updateRun(
   db: SupabaseClient,
   id: string,
-  patch: Partial<{ status: RunStatus; error: string | null; heartbeat_at: string; duration_ms: number }>,
+  patch: Partial<{ status: RunStatus; error: string | null; duration_ms: number }>,
 ): Promise<void> {
   // .single() turns an RLS no-op (0 rows) into an error instead of silent success.
   await q(db.from('runs').update(patch).eq('id', id).select('id').single());
+}
+
+/** Marks the run running and stamps heartbeat_at with the server clock (spec §7). */
+export async function beatRun(db: SupabaseClient, runId: string): Promise<void> {
+  await q(db.rpc('beat_run', { p_run: runId }));
 }
 
 export async function recordSteps(db: SupabaseClient, runId: string, rows: RunStepRow[]): Promise<void> {

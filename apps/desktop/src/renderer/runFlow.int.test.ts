@@ -116,4 +116,16 @@ describe('runInApp', () => {
     expect(runs.map((r) => r.status).sort()).toEqual(['failed', 'running']);
     expect(runs.find((r) => r.status === 'failed')?.error).toBe('interrupted');
   });
+
+  it('keeps the run alive with server-clock heartbeats', async () => {
+    const { db, project, test } = await setup();
+    let cb: ((e: RunEvent) => void) | undefined;
+    const ipc: RunnerIpc = {
+      onEvent: (_id, c) => ((cb = c), () => (cb = undefined)),
+      start: async () => void setTimeout(() => cb?.({ type: 'done', status: 'passed', durationMs: 1 }), 300),
+    };
+    const live = await runInApp(db, ipc, { project, test, vars: {}, headed: false, heartbeatMs: 50 });
+    const { data } = await db.from('runs').select('heartbeat_at, started_at').eq('id', live.runId).single();
+    expect(new Date(data!.heartbeat_at).getTime()).toBeGreaterThan(new Date(data!.started_at).getTime());
+  });
 });
