@@ -124,7 +124,7 @@ Edge Function `generate-tests`:
 5. Insert `ai_usage` with tokens reported by Anthropic (also for failed/retried calls). The function writes it with the service role; users have no write policy. Recording is best-effort and never discards a paid result.
 6. Anthropic errors (auth, 429, credits, network) → `AI_UNAVAILABLE`.
 
-Step 2 reads the budget through the `ai_budget` rpc (security invoker, so non-members get no row → `FORBIDDEN`); step 5 is a service-role insert. Team owners invite teammates by email (`team_invites`); inviting looks the same whether or not the email has an account. The invitee sees the invite after signing in with that email and joins with the `accept_invite` rpc, or declines. Members see each other's emails through the `team_roster` rpc, since clients cannot read `auth.users`. Owners promote and remove members, and anyone can leave. Concurrent requests may exceed the limit by at most one request; accepted.
+Step 2 reads the budget through the `ai_budget` rpc (security invoker, so non-members get no row → `FORBIDDEN`); step 5 is a service-role insert. Team owners invite teammates by email (`team_invites`); inviting looks the same whether or not the email has an account. The invitee sees the invite after signing in with that confirmed email and joins with the `accept_invite` rpc, or declines. Members see each other's emails through the `team_roster` rpc, since clients cannot read `auth.users`. Owners promote and remove members, and anyone can leave. Concurrent requests may exceed the limit by at most one request; accepted.
 
 Results are saved as `status = draft`. Nothing AI-generated is saved as `saved` without user review. Drafts support "Try run".
 

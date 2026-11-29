@@ -4,8 +4,10 @@
 - Packaging (Playwright + browser in the app), Electron hardening, `{{secret}}` confinement, "Download browser" action.
 
 ## Minors
-- Invites are not emailed; the invitee sees them in the app after signing in with that address. An invite trusts the JWT email claim, so email confirmation must stay on in hosted Supabase.
-- Owners cannot be demoted; an owner can leave once another owner exists.
+- Invites are not emailed; the invitee sees them in the app after signing in with that address. An invite matches only a confirmed email (auth.users.email_confirmed_at).
+- Every heartbeat (an UPDATE on runs every 15s) makes each open Runs panel for that test re-fetch its history.
+- Queued run results (run ids, step errors) stay in this computer's localStorage after sign-out until they upload or are dropped.
+- The UI offers no demote; the database lets an owner demote or remove another owner as long as one owner remains, and an owner can leave once another owner exists.
 - Two owners leaving at the same moment can both pass the last-owner check (no row lock).
 - Deleting the last owner's auth user leaves the team without an owner (cascades skip the guard).
 - The outbox is per computer, not per user: if another user signs in before it drains, their session's writes are refused and the entries are dropped.

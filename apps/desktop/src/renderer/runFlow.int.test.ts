@@ -151,6 +151,10 @@ describe('runInApp', () => {
     expect(live.error).toContain(QUEUED_NOTE);
     expect(outbox.size()).toBe(3); // step 0, the skipped steps, the final status
 
+    // runInApp already started a flush; still offline it stops on the network error and keeps all 3.
+    expect(await outbox.flush(sendQueued(db))).toEqual({ sent: 0, dropped: 0 });
+    expect(outbox.size()).toBe(3);
+
     offline = false;
     expect(await outbox.flush(sendQueued(db))).toEqual({ sent: 3, dropped: 0 });
     const [run] = await listRuns(db, test.id);

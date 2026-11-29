@@ -21,7 +21,7 @@ export function createOutbox(store: Store, key = 'e2e-outbox') {
   const read = (): OutboxEntry[] => {
     try {
       const v: unknown = JSON.parse(store.getItem(key) ?? '[]');
-      return Array.isArray(v) ? (v as OutboxEntry[]) : [];
+      return Array.isArray(v) ? (v.filter(Boolean) as OutboxEntry[]) : [];
     } catch {
       return [];
     }

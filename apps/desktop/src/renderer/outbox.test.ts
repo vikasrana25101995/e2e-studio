@@ -14,6 +14,14 @@ describe('outbox', () => {
     expect(createOutbox(store).size()).toBe(1);
   });
 
+  it('ignores null elements in the stored list', async () => {
+    const store = memory();
+    store.setItem('e2e-outbox', JSON.stringify([null, steps('a')]));
+    const box = createOutbox(store);
+    expect(box.size()).toBe(1);
+    expect(await box.flush(async () => {})).toEqual({ sent: 1, dropped: 0 });
+  });
+
   it('sends in order and empties itself', async () => {
     const box = createOutbox(memory());
     box.push(steps('a'));

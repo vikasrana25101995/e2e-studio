@@ -11,9 +11,10 @@ create table public.team_invites (
 );
 alter table public.team_invites enable row level security;
 
+-- Read from auth.users, not the JWT, and only once confirmed: nobody can claim an address they do not own.
 create function public.my_email() returns text
-language sql stable set search_path = '' as $$
-  select lower(auth.jwt() ->> 'email')
+language sql stable security definer set search_path = '' as $$
+  select lower(u.email) from auth.users u where u.id = (select auth.uid()) and u.email_confirmed_at is not null
 $$;
 
 create policy invites_select on public.team_invites for select to authenticated
@@ -62,6 +63,9 @@ create policy members_update on public.team_members for update to authenticated
   using (public.is_team_owner(team_id)) with check (public.is_team_owner(team_id));
 revoke update on public.team_members from authenticated;
 grant update (role) on public.team_members to authenticated;
+
+-- Joining goes through create_team / accept_invite (security definer); an owner may not add anyone unasked.
+drop policy members_insert on public.team_members;
 
 drop policy members_delete on public.team_members;
 create policy members_delete on public.team_members for delete to authenticated

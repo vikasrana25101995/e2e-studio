@@ -50,13 +50,14 @@ export const sendQueued = (db: SupabaseClient) => (e: OutboxEntry) =>
 export async function runInApp(db: SupabaseClient, ipc: RunnerIpc, p: RunParams): Promise<LiveRun> {
   const runId = await createRun(db, p.test.id);
   let queued = false;
+  let box: Outbox | undefined;
   /** Spec §7: a write that fails for a network reason waits in the outbox; any other failure is reported. */
   const save = async (entry: OutboxEntry) => {
     try {
       await sendQueued(db)(entry);
     } catch (e) {
       if (!isNetworkError(e)) throw e;
-      (p.outbox ?? appOutbox()).push(entry); // lazy: tests without localStorage never reach here
+      (box ??= p.outbox ?? appOutbox()).push(entry); // lazy: tests without localStorage never reach here
       queued = true;
     }
   };
@@ -123,6 +124,7 @@ export async function runInApp(db: SupabaseClient, ipc: RunnerIpc, p: RunParams)
     live.status = end.status;
     live.error = error;
     emit();
+    if (box) void box.flush(sendQueued(db)).catch(() => {}); // a blip may never fire an online event
     return live;
   } finally {
     clearInterval(beat);

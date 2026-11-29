@@ -236,7 +236,9 @@ export async function getAiBudget(db: SupabaseClient, teamId: string): Promise<A
 function watch(db: SupabaseClient, table: 'runs' | 'run_steps', filter: string, onChange: () => void, onReady?: () => void): () => void {
   const channel = db
     .channel(`${table}:${filter}:${crypto.randomUUID()}`)
-    .on('postgres_changes', { event: '*', schema: 'public', table, filter }, () => onChange())
+    // No DELETE: Realtime neither filters nor RLS-checks it, so outsiders would see primary keys.
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table, filter }, () => onChange())
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table, filter }, () => onChange())
     .subscribe((status) => {
       if (status === 'SUBSCRIBED') onReady?.();
     });

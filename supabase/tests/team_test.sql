@@ -1,11 +1,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(15);
+select plan(18);
 
-insert into auth.users (id, email) values
-  ('66666666-6666-4666-8666-666666666666', 'owner@example.com'),
-  ('77777777-7777-4777-8777-777777777777', 'Mem@Example.com'),
-  ('88888888-8888-4888-8888-888888888888', 'out@example.com');
+insert into auth.users (id, email, email_confirmed_at) values
+  ('66666666-6666-4666-8666-666666666666', 'owner@example.com', now()),
+  ('77777777-7777-4777-8777-777777777777', 'Mem@Example.com', now()),
+  ('88888888-8888-4888-8888-888888888888', 'out@example.com', now());
+-- Signed up with the invited address but never confirmed it.
+insert into auth.users (id, email) values ('99999999-9999-4999-8999-999999999999', 'mem@example.com');
 
 set local role authenticated;
 
@@ -22,6 +24,16 @@ select lives_ok(
 select throws_ok(
   $$ delete from public.team_members where user_id = auth.uid() $$,
   'P0001', 'a team needs at least one owner', 'the last owner cannot leave');
+select throws_ok(
+  $$ insert into public.team_members (team_id, user_id, role) values (current_setting('t.team')::uuid, '88888888-8888-4888-8888-888888888888', 'owner') $$,
+  '42501', null, 'an owner cannot add another user without an invite');
+
+-- ---------- Unconfirmed address ----------
+set local request.jwt.claims to '{"sub":"99999999-9999-4999-8999-999999999999","role":"authenticated","email":"mem@example.com"}';
+select is_empty($$ select * from public.my_invites() $$, 'an unconfirmed address sees no invites');
+select throws_ok(
+  $$ select public.accept_invite(current_setting('t.team')::uuid) $$,
+  'P0002', 'no invite for this team', 'an unconfirmed address cannot accept');
 
 -- ---------- Outsider ----------
 set local request.jwt.claims to '{"sub":"88888888-8888-4888-8888-888888888888","role":"authenticated","email":"out@example.com"}';
@@ -36,7 +48,7 @@ select is_empty(
   $$ select * from public.team_roster(current_setting('t.team')::uuid) $$,
   'an outsider gets no roster');
 
--- ---------- Invitee (JWT email case does not matter) ----------
+-- ---------- Invitee (the address comes from auth.users; case does not matter) ----------
 set local request.jwt.claims to '{"sub":"77777777-7777-4777-8777-777777777777","role":"authenticated","email":"Mem@Example.com"}';
 select results_eq(
   $$ select team_name from public.my_invites() $$,
