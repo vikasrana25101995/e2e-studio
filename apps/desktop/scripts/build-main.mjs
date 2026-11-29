@@ -18,3 +18,10 @@ await build({
   outfile: 'dist/runner.cjs',
   external: ['electron', 'playwright', 'playwright-core'],
 });
+// "Download browser": Playwright's installer run in-process (see installBrowser.ts).
+await build({
+  ...common,
+  entryPoints: ['src/main/installBrowserEntry.ts'],
+  outfile: 'dist/install-browser.cjs',
+  external: ['electron', 'playwright', 'playwright-core'],
+});

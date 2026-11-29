@@ -103,7 +103,7 @@ app.whenReady().then(() => {
   const crawler = createCrawlHost({ runnerPath: join(__dirname, 'runner.cjs') });
   // playwright's package exports do not expose cli.js; resolve it next to its package.json.
   const playwrightCli = () => join(dirname(require.resolve('playwright/package.json')), 'cli.js');
-  const browsers = createBrowserHost({ cliPath: playwrightCli });
+  const browsers = createBrowserHost({ entryPath: join(__dirname, 'install-browser.cjs') });
   const recorder = createRecordHost({
     cliPath: playwrightCli,
     tmpDir: app.getPath('temp'),
