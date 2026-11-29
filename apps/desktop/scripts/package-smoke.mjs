@@ -5,6 +5,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listPackage } from '@electron/asar';
 import { FuseV1Options, getCurrentFuseWire } from '@electron/fuses';
 
 const release = fileURLToPath(new URL('../release/', import.meta.url));
@@ -20,8 +21,11 @@ const check = (ok, label) => {
 };
 
 check(existsSync(join(resources, 'app.asar')), 'app.asar exists');
+// @electron/asar comes in through electron-builder; listPackage paths start with the platform separator.
+const inAsar = new Set(listPackage(join(resources, 'app.asar')).map((p) => p.replaceAll('\\', '/')));
+for (const f of ['main.cjs', 'runner.cjs', 'install-browser.cjs']) check(inAsar.has(`/dist/${f}`), `dist/${f} is in app.asar`);
 const unpacked = join(resources, 'app.asar.unpacked', 'node_modules');
-check(existsSync(join(unpacked, 'playwright', 'cli.js')), 'playwright/cli.js is unpacked (record + Download browser)');
+check(existsSync(join(unpacked, 'playwright', 'cli.js')), 'playwright/cli.js is unpacked (record)');
 check(existsSync(join(unpacked, 'playwright-core', 'package.json')), 'playwright-core is unpacked');
 const req = createRequire(join(resources, 'app.asar.unpacked', 'x.js'));
 check(Boolean(req.resolve('playwright')), 'playwright resolves from the unpacked app');
