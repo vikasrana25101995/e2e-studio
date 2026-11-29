@@ -17,6 +17,7 @@
     "test:db": "supabase test db",
     "test:fn": "cd supabase/functions/generate-tests && deno test --allow-env",
     "smoke:fn": "deno run --allow-net --allow-env supabase/functions/generate-tests/smoke.ts",
+    "smoke:fn:live": "node scripts/with-supabase-env.mjs deno run --allow-net --allow-env supabase/functions/generate-tests/smoke-live.ts",
     "package": "node scripts/with-supabase-env.mjs npm run package -w @e2e-studio/desktop",
     "smoke:package": "node apps/desktop/scripts/package-smoke.mjs"
   },
