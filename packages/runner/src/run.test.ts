@@ -78,4 +78,24 @@ describe('runTest', () => {
     expect(r.error).toBe('Missing variables: password');
     expect(r.steps.map((s) => s.status)).toEqual(['skipped']);
   });
+  it('refuses a secret outside a fill value before launching a browser', async () => {
+    const r = await runTest(
+      { title: 'leak', steps: [{ action: 'goto', url: 'login.html?p={{password}}' }] },
+      { baseUrl, vars: { password: 'hunter2' }, secretKeys: ['password'], outDir },
+    );
+    expect(r).toMatchObject({ status: 'failed', error: 'Step 1: secret "password" can only be used as a fill or select value' });
+    expect(r.durationMs).toBeLessThan(1000); // no browser was started
+  });
+
+  it('does not type a secret on a page outside the base URL origin', async () => {
+    // file:// fixtures have an opaque origin, so the secret is refused even on the fixture page.
+    const r = await runTest(
+      { title: 'other origin', steps: [{ action: 'goto', url: 'login.html' }, { action: 'fill', target: 'Password', value: '{{password}}' }] },
+      { baseUrl, vars: { password: 'hunter2' }, secretKeys: ['password'], outDir },
+    );
+    expect(r.status).toBe('failed');
+    expect(r.steps[1]).toMatchObject({ status: 'failed' });
+    expect(r.error).toMatch(/^Secret not typed: the page is not on /);
+    expect(r.error).not.toContain('hunter2');
+  });
 });

@@ -9,6 +9,7 @@ export interface WorkerRequest {
   headless: boolean;
   outDir: string;
   timeoutMs?: number;
+  secretKeys?: string[];
 }
 
 export type WorkerEvent =

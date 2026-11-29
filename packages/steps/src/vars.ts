@@ -29,3 +29,30 @@ export function substituteStep(step: Step, vars: Vars): Step {
   }
   return out as Step;
 }
+
+/** Spec §4: a secret is typed into a form, never put in a URL, a target or an assertion. */
+const SECRET_FIELDS: Partial<Record<Step['action'], string[]>> = { fill: ['value'], select: ['value'] };
+
+const secretsIn = (value: string, secretKeys: string[]) => [...value.matchAll(VAR)].map((m) => m[1]).filter((n) => secretKeys.includes(n));
+
+export function findSecretMisuse(steps: Step[], secretKeys: string[]): string | null {
+  for (const [i, step] of steps.entries()) {
+    for (const [field, value] of Object.entries(step)) {
+      if (field === 'action' || typeof value !== 'string') continue;
+      const [name] = secretsIn(value, secretKeys);
+      if (name && !SECRET_FIELDS[step.action]?.includes(field)) {
+        return `Step ${i + 1}: secret "${name}" can only be used as a fill or select value`;
+      }
+    }
+  }
+  return null;
+}
+
+export const usesSecret = (step: Step, secretKeys: string[]) =>
+  Object.entries(step).some(([k, v]) => k !== 'action' && typeof v === 'string' && secretsIn(v, secretKeys).length > 0);
+
+/** Opaque origins (about:blank, file:, data:) never match, so a secret is never typed there. */
+export function sameOrigin(pageUrl: string, baseUrl: string): boolean {
+  const origin = new URL(pageUrl).origin;
+  return origin !== 'null' && origin === new URL(baseUrl).origin;
+}

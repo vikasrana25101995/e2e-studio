@@ -75,6 +75,7 @@ export function createRunHost(opts: HostOptions) {
           headless: !req.headed,
           outDir: join(opts.runsDir, req.runId),
           timeoutMs: req.timeoutMs,
+          secretKeys: Object.keys(secrets),
         };
         child.postMessage(work);
       } catch (err) {

@@ -145,4 +145,9 @@ describe('createRunHost', () => {
       vi.useRealTimers();
     }
   });
+
+  it('tells the runner which variables are secrets', () => {
+    host.start(sender as never, req(1));
+    expect(children[0].postMessage).toHaveBeenCalledWith(expect.objectContaining({ secretKeys: ['password'] }));
+  });
 });

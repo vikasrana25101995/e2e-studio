@@ -250,19 +250,28 @@ describe('desktop app', () => {
     await page.getByLabel('Title').fill('Secret check');
     await page.getByLabel('Step 1 url').fill('login.html');
     await page.getByRole('button', { name: 'Add step' }).click();
-    await page.getByLabel('Step 2 action').selectOption('expectText');
-    await page.getByLabel('Step 2 target').fill('Email');
+    await page.getByLabel('Step 2 action').selectOption('fill');
+    await page.getByLabel('Step 2 target').fill('Missing field');
     await page.getByLabel('Step 2 value').fill('{{password}}');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
 
     await page.getByRole('button', { name: 'Run Secret check' }).click();
     await page.getByRole('status').filter({ hasText: 'Run failed' }).waitFor({ timeout: 45_000 });
     expect(await page.content()).not.toContain('hunter2-secret');
-    expect(await page.getByRole('status').textContent()).toContain('***');
 
     const shot = page.getByRole('img', { name: 'Failure screenshot for step 2' });
     await shot.waitFor();
     await expect.poll(() => shot.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  });
+
+  it('refuses to put a secret in a URL', async () => {
+    await page.getByRole('button', { name: 'New test' }).click();
+    await page.getByLabel('Title').fill('Secret in URL');
+    await page.getByLabel('Step 1 url').fill('login.html?leak={{password}}');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByRole('button', { name: 'Run Secret in URL' }).click();
+    await page.getByRole('status').filter({ hasText: 'secret "password" can only be used as a fill or select value' }).waitFor({ timeout: 30_000 });
+    expect(await page.content()).not.toContain('hunter2-secret');
   });
 
   it('shows run history for a test', async () => {

@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium, type Browser } from 'playwright';
-import { findMissingVars, substituteStep, type TestCase, type Vars } from '@e2e-studio/steps';
+import { findMissingVars, findSecretMisuse, sameOrigin, substituteStep, usesSecret, type TestCase, type Vars } from '@e2e-studio/steps';
 import { executeStep } from './execute.ts';
 
 export type StepStatus = 'passed' | 'failed' | 'skipped';
@@ -26,6 +26,7 @@ export interface RunOptions {
   headless?: boolean;
   timeoutMs?: number;
   outDir: string;
+  secretKeys?: string[];
   onStep?: (r: StepResult) => void;
 }
 
@@ -60,6 +61,9 @@ export async function runTest(test: TestCase, opts: RunOptions): Promise<RunResu
 
   const missing = findMissingVars(test.steps, vars);
   if (missing.length) return finish('failed', `Missing variables: ${missing.join(', ')}`);
+  const secretKeys = opts.secretKeys ?? [];
+  const misuse = findSecretMisuse(test.steps, secretKeys);
+  if (misuse) return finish('failed', misuse);
 
   await mkdir(opts.outDir, { recursive: true });
   const browser = await launchBrowser(opts.headless ?? true);
@@ -68,6 +72,9 @@ export async function runTest(test: TestCase, opts: RunOptions): Promise<RunResu
     for (let i = 0; i < test.steps.length; i++) {
       const step = substituteStep(test.steps[i], vars);
       try {
+        if (usesSecret(test.steps[i], secretKeys) && !sameOrigin(page.url(), baseUrl)) {
+          throw new Error(`Secret not typed: the page is not on ${new URL(baseUrl).origin}`);
+        }
         await executeStep(page, step, { baseUrl, timeoutMs, outDir: opts.outDir, index: i });
         steps[i] = { index: i, status: 'passed' };
         opts.onStep?.(steps[i]);
