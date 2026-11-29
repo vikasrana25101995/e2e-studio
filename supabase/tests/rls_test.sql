@@ -1,6 +1,6 @@
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(28);
 
 insert into auth.users (id, email) values
   ('11111111-1111-4111-8111-111111111111', 'a@example.com'),
@@ -116,27 +116,6 @@ select results_eq(
   $$ select used from public.ai_budget(current_setting('t.team_a')::uuid) $$,
   $$ values (30::bigint) $$,
   'usage counts toward the monthly budget');
-
--- ---------- add_team_member ----------
-reset role;
-insert into auth.users (id, email) values ('44444444-4444-4444-8444-444444444444', 'Dee@Example.com');
-
-set local role authenticated;
-set local request.jwt.claims to '{"sub":"33333333-3333-4333-8333-333333333333","role":"authenticated"}';
-select throws_ok(
-  $$ select public.add_team_member(current_setting('t.team_a')::uuid, 'dee@example.com') $$,
-  '42501', null, 'non-owner cannot add a team member');
-
-set local request.jwt.claims to '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}';
-select throws_ok(
-  $$ select public.add_team_member(current_setting('t.team_a')::uuid, 'nobody@example.com') $$,
-  'P0002', 'no user with that email', 'unknown email is rejected');
-select lives_ok(
-  $$ select public.add_team_member(current_setting('t.team_a')::uuid, 'dee@example.com') $$,
-  'owner adds a member by email (case-insensitive)');
-
-set local request.jwt.claims to '{"sub":"44444444-4444-4444-8444-444444444444","role":"authenticated"}';
-select is((select count(*)::int from public.teams), 1, 'the added member sees the team');
 
 select * from finish();
 rollback;

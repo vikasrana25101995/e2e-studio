@@ -10,7 +10,9 @@ set local role authenticated;
 set local request.jwt.claims to '{"sub":"44444444-4444-4444-8444-444444444444","role":"authenticated"}';
 
 select set_config('t.team', public.create_team('Team D')::text, true);
-select public.add_team_member(current_setting('t.team')::uuid, 'e@example.com');
+reset role;
+insert into public.team_members (team_id, user_id) values (current_setting('t.team')::uuid, '55555555-5555-4555-8555-555555555555');
+set local role authenticated;
 with p as (
   insert into public.projects (team_id, name, base_url)
   values (current_setting('t.team')::uuid, 'Web', 'http://localhost:3000/') returning id
