@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, ipcMain, safeStorage, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, safeStorage, session, type IpcMainInvokeEvent } from 'electron';
 import { createCrawlHost } from './crawl.ts';
 import { createBrowserHost } from './browser.ts';
 import { createRecordHost } from './record.ts';
@@ -11,6 +11,22 @@ import { createSecretStore } from './secrets.ts';
 if (!app.isPackaged && process.env.E2E_USER_DATA) app.setPath('userData', process.env.E2E_USER_DATA);
 // Packaged: browsers live in userData, shared by runs, codegen and "Download browser" (forks inherit process.env).
 if (app.isPackaged) process.env.PLAYWRIGHT_BROWSERS_PATH ??= join(app.getPath('userData'), 'browsers');
+// One window per user profile: a second launch focuses the first instead of racing it for secrets.json / auth.json.
+if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  }
+});
+
+// Every web contents, current or future: no new windows, no navigation away, no <webview>.
+app.on('web-contents-created', (_e, wc) => {
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.on('will-navigate', (e) => e.preventDefault());
+  wc.on('will-attach-webview', (e) => e.preventDefault());
+});
 const devUrl = !app.isPackaged ? process.env.E2E_RENDERER_URL : undefined;
 const rendererDir = join(__dirname, 'renderer');
 
@@ -28,8 +44,6 @@ function createWindow() {
       backgroundThrottling: false,
     },
   });
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
 
   if (devUrl) void win.loadURL(devUrl);
   else void win.loadFile(join(rendererDir, 'index.html'));
@@ -49,9 +63,16 @@ function handle(channel: string, fn: (e: IpcMainInvokeEvent, ...args: unknown[])
 }
 
 app.whenReady().then(() => {
+  // The app needs no camera, mic, notifications, geolocation, clipboard-read…: deny them all.
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   const cipher = {
     encrypt: (plain: string) => {
       if (!safeStorage.isEncryptionAvailable()) throw new Error('OS encryption is not available on this computer');
+      // Linux with no keyring falls back to "basic_text", which is not encryption: refuse rather than store secrets in the clear.
+      if (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text') {
+        throw new Error('No OS keyring found: install and unlock one (e.g. GNOME Keyring) to store secrets');
+      }
       return safeStorage.encryptString(plain);
     },
     decrypt: (data: Buffer) => safeStorage.decryptString(data),

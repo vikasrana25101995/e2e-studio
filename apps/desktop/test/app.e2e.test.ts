@@ -71,6 +71,14 @@ describe('desktop app', () => {
     expect(await page.evaluate(() => typeof (globalThis as { process?: unknown }).process)).toBe('undefined');
     expect(await page.evaluate(() => typeof (window as unknown as { e2e?: unknown }).e2e)).toBe('object');
     expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').count()).toBe(1);
+    const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).not.toContain('*.supabase.co');
+  });
+
+  it('denies every web permission and refuses new windows', async () => {
+    expect(await page.evaluate(async () => (await navigator.permissions.query({ name: 'notifications' as PermissionName })).state)).toBe('denied');
+    expect(await page.evaluate(() => window.open('https://example.com') === null)).toBe(true);
   });
 
   it('keeps run heartbeats on pace in a background window', async () => {
