@@ -254,6 +254,36 @@ describe('desktop app', () => {
     await page.getByRole('button', { name: /— passed/ }).waitFor();
   });
 
+  it('edits a project, asking first when local secrets would move to another site', async () => {
+    // Fixture has the local secret "password": moving its origin must ask first. Dismissing keeps the URL.
+    let asked = '';
+    page.once('dialog', (d) => {
+      asked = d.message();
+      void d.dismiss();
+    });
+    await page.getByRole('button', { name: 'Edit project' }).click();
+    await page.getByLabel('Edit base URL').fill('http://127.0.0.1:9/');
+    await page.getByRole('button', { name: 'Save project' }).click();
+    await expect.poll(() => asked).toContain('Your local secrets (password) will be typed on http://127.0.0.1:9');
+    await page.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByText(`${fixtureUrl}/`, { exact: true }).waitFor();
+
+    // A path change on the same origin needs no confirmation, and the new name shows at once.
+    await page.getByRole('button', { name: 'Edit project' }).click();
+    await page.getByLabel('Edit project name').fill('Fixture site');
+    await page.getByLabel('Edit base URL').fill(`${fixtureUrl}/`);
+    await page.getByRole('button', { name: 'Save project' }).click();
+    await page.getByRole('heading', { name: 'Fixture site' }).waitFor();
+    await page.getByRole('button', { name: 'Fixture site', exact: true }).waitFor();
+
+    // A bad URL is refused and the form stays open.
+    await page.getByRole('button', { name: 'Edit project' }).click();
+    await page.getByLabel('Edit base URL').fill('ftp://example.com');
+    await page.getByRole('button', { name: 'Save project' }).click();
+    await page.getByRole('alert').filter({ hasText: 'Base URL must start with http:// or https://' }).waitFor();
+    await page.getByRole('button', { name: 'Cancel' }).click();
+  });
+
   it('records a failing run with a redacted error and the failure screenshot', async () => {
     await page.getByRole('button', { name: 'New test' }).click();
     await page.getByLabel('Title').fill('Secret check');

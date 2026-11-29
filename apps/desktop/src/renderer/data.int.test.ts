@@ -27,6 +27,7 @@ import {
   saveTest,
   setMemberRole,
   setVariable,
+  updateProject,
   watchRuns,
   watchRunSteps,
 } from './data.ts';
@@ -67,6 +68,25 @@ describe('teams and projects', () => {
     await expect(createProject(db, teamId, 'Web', 'javascript:alert(1)')).rejects.toThrow(
       'Base URL must start with http:// or https://',
     );
+  });
+
+  it('edits a project name and base URL, normalising the URL', async () => {
+    const { db } = await newUser();
+    const teamId = await createTeam(db, 'T');
+    const p = await createProject(db, teamId, 'Web', 'http://localhost:3000');
+    const edited = await updateProject(db, p.id, { name: 'Web app', baseUrl: 'https://staging.example.com' });
+    expect(edited).toEqual({ ...p, name: 'Web app', base_url: 'https://staging.example.com/' });
+    expect(await listProjects(db, teamId)).toEqual([edited]);
+    await expect(updateProject(db, p.id, { name: 'Web', baseUrl: 'javascript:alert(1)' })).rejects.toThrow('Base URL must start with http:// or https://');
+  });
+
+  it('does not let an outsider edit a project', async () => {
+    const a = await newUser();
+    const b = await newUser();
+    const teamId = await createTeam(a.db, 'T');
+    const p = await createProject(a.db, teamId, 'Web', 'http://localhost:3000');
+    await expect(updateProject(b.db, p.id, { name: 'Hacked', baseUrl: 'http://evil.test' })).rejects.toThrow();
+    expect((await listProjects(a.db, teamId))[0].base_url).toBe('http://localhost:3000/');
   });
 
   it('keeps teams apart until a member is added', async () => {

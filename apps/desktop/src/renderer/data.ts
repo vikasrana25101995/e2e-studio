@@ -58,14 +58,24 @@ export async function removeMember(db: SupabaseClient, teamId: string, userId: s
 export const listProjects = (db: SupabaseClient, teamId: string) =>
   q<Project[]>(db.from('projects').select('id, team_id, name, base_url').eq('team_id', teamId).order('created_at'));
 
-export async function createProject(db: SupabaseClient, teamId: string, name: string, baseUrl: string): Promise<Project> {
+function normaliseBaseUrl(baseUrl: string): string {
   const url = new URL(baseUrl);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error('Base URL must start with http:// or https://');
   }
-  const base_url = url.href;
+  return url.href;
+}
+
+export async function createProject(db: SupabaseClient, teamId: string, name: string, baseUrl: string): Promise<Project> {
   return q<Project>(
-    db.from('projects').insert({ team_id: teamId, name, base_url }).select('id, team_id, name, base_url').single(),
+    db.from('projects').insert({ team_id: teamId, name, base_url: normaliseBaseUrl(baseUrl) }).select('id, team_id, name, base_url').single(),
+  );
+}
+
+export async function updateProject(db: SupabaseClient, id: string, patch: { name: string; baseUrl: string }): Promise<Project> {
+  // .single() turns an RLS no-op (0 rows) into an error instead of silent success.
+  return q<Project>(
+    db.from('projects').update({ name: patch.name, base_url: normaliseBaseUrl(patch.baseUrl) }).eq('id', id).select('id, team_id, name, base_url').single(),
   );
 }
 
