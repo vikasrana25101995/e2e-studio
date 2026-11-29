@@ -82,4 +82,13 @@ describe('outbox', () => {
     box.push(steps('a'));
     expect(box.size()).toBe(1);
   });
+
+  it('does not mistake a refusal that mentions 401 or jwt for an auth error', async () => {
+    expect(isAuthError(new Error('duplicate key value violates unique constraint: Key (x)=(401) already exists'))).toBe(false);
+    expect(isAuthError(new Error('duplicate key: Key (jwt)=(a) already exists'))).toBe(false);
+    const box = createOutbox(memory());
+    box.push(steps('a'));
+    expect(await box.flush(async () => { throw new Error('Key (x)=(401) already exists'); })).toEqual({ sent: 0, dropped: 1 });
+    expect(box.size()).toBe(0);
+  });
 });

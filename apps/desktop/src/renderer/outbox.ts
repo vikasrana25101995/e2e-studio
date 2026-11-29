@@ -14,7 +14,7 @@ export const isNetworkError = (e: unknown): boolean =>
 /** An expired or invalid session after a long offline spell: keep the entry and retry after the next sign-in refresh. */
 export const isAuthError = (e: unknown): boolean => {
   const status = (e as { status?: unknown } | null)?.status;
-  return status === 401 || /JWT|\b401\b|not authenticated/i.test(e instanceof Error ? e.message : String((e as { message?: unknown } | null)?.message ?? e));
+  return status === 401 || /\bJWT expired\b|\binvalid JWT\b|\bJWSError\b|\bPGRST30[13]\b|not authenticated/i.test(e instanceof Error ? e.message : String((e as { message?: unknown } | null)?.message ?? e));
 };
 
 export function createOutbox(store: Store, key = 'e2e-outbox') {
