@@ -74,6 +74,7 @@ describe('desktop app', () => {
     const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
     expect(csp).toContain("object-src 'none'");
     expect(csp).not.toContain('*.supabase.co');
+    expect(csp).toContain(`connect-src 'self' ${new URL(process.env.SUPABASE_URL!).origin}`);
   });
 
   it('denies every web permission and refuses new windows', async () => {

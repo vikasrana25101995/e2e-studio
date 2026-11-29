@@ -12,14 +12,17 @@ if (!app.isPackaged && process.env.E2E_USER_DATA) app.setPath('userData', proces
 // Packaged: browsers live in userData, shared by runs, codegen and "Download browser" (forks inherit process.env).
 if (app.isPackaged) process.env.PLAYWRIGHT_BROWSERS_PATH ??= join(app.getPath('userData'), 'browsers');
 // One window per user profile: a second launch focuses the first instead of racing it for secrets.json / auth.json.
-if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => {
-  const win = BrowserWindow.getAllWindows()[0];
-  if (win) {
-    if (win.isMinimized()) win.restore();
-    win.focus();
-  }
-});
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) app.quit();
+else {
+  app.on('second-instance', () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+}
 
 // Every web contents, current or future: no new windows, no navigation away, no <webview>.
 app.on('web-contents-created', (_e, wc) => {
@@ -63,6 +66,7 @@ function handle(channel: string, fn: (e: IpcMainInvokeEvent, ...args: unknown[])
 }
 
 app.whenReady().then(() => {
+  if (!gotLock) return;
   // The app needs no camera, mic, notifications, geolocation, clipboard-read…: deny them all.
   session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   session.defaultSession.setPermissionCheckHandler(() => false);
