@@ -4,3 +4,4 @@ supabase/.temp/
 supabase/functions/.env
 apps/desktop/dist/
 apps/desktop/.env.local
+apps/desktop/release/

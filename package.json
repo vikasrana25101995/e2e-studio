@@ -16,7 +16,9 @@
     "e2e": "tsx packages/runner/src/cli.ts",
     "test:db": "supabase test db",
     "test:fn": "cd supabase/functions/generate-tests && deno test --allow-env",
-    "smoke:fn": "deno run --allow-net --allow-env supabase/functions/generate-tests/smoke.ts"
+    "smoke:fn": "deno run --allow-net --allow-env supabase/functions/generate-tests/smoke.ts",
+    "package": "node scripts/with-supabase-env.mjs npm run package -w @e2e-studio/desktop",
+    "smoke:package": "node apps/desktop/scripts/package-smoke.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

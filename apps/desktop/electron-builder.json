@@ -1,0 +1,19 @@
+{
+  "appId": "app.e2estudio.desktop",
+  "productName": "E2E Studio",
+  "directories": { "output": "release", "buildResources": "build" },
+  "files": ["dist/**", "!dist/**/*.map", "package.json"],
+  "asar": true,
+  "asarUnpack": ["node_modules/playwright/**", "node_modules/playwright-core/**"],
+  "mac": { "target": ["dir", "dmg"], "identity": null, "category": "public.app-category.developer-tools" },
+  "win": { "target": ["nsis"] },
+  "linux": { "target": ["AppImage"], "category": "Development" },
+  "electronFuses": {
+    "runAsNode": false,
+    "enableCookieEncryption": true,
+    "enableNodeOptionsEnvironmentVariable": false,
+    "enableNodeCliInspectArguments": false,
+    "enableEmbeddedAsarIntegrityValidation": true,
+    "onlyLoadAppFromAsar": true
+  }
+}
