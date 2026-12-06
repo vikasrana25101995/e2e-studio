@@ -112,13 +112,14 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
     );
 
   const editor = (
-    <section>
+    <section className="panel">
       <fieldset disabled={trying} className="plain">
       <label>
         Title
-        <input value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input style={{ fontSize: 18, fontWeight: 700 }} value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
-      <table>
+      <div className="table-card" style={{ overflowX: 'auto' }}>
+      <table className="editor-table">
         <thead>
           <tr><th>#</th><th>Action</th><th>Fields</th><th>Result</th><th /></tr>
         </thead>
@@ -126,8 +127,8 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
           {steps.map((s, i) => {
             const r = trial?.steps.find((x) => x.index === i);
             return (
-            <tr key={i}>
-              <td>{i + 1}</td>
+            <tr key={i} className={r?.status === 'failed' ? 'failed' : ''}>
+              <td className="muted">{i + 1}</td>
               <td>
                 <select aria-label={`Step ${i + 1} action`} value={s.action} onChange={(e) => update(i, changeAction(s, e.target.value as Action))}>
                   {ACTIONS.map((a) => (
@@ -150,13 +151,13 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
               <td>
                 {r && (
                   <>
-                    <span aria-label={`Step ${i + 1} ${r.status}`}>{MARK[r.status]}</span>
+                    <span className={`mark ${r.status}`} aria-label={`Step ${i + 1} ${r.status}`}>{MARK[r.status]}</span>
                     {r.error && <p className="error">{r.error}</p>}
                     {r.screenshotUrl && <img className="shot" src={r.screenshotUrl} alt={`Try-run screenshot for step ${i + 1}`} />}
                   </>
                 )}
               </td>
-              <td className="row">
+              <td className="editor-actions">
                 <button aria-label={`Run till step ${i + 1}`} disabled={trying} onClick={() => void runTill(i + 1)}>▶</button>
                 <button aria-label={`Move step ${i + 1} up`} onClick={() => move(i, -1)}>↑</button>
                 <button aria-label={`Move step ${i + 1} down`} onClick={() => move(i, 1)}>↓</button>
@@ -167,8 +168,9 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
           })}
         </tbody>
       </table>
+      </div>
+      <button className="add-step" onClick={() => setSteps([...steps, emptyStep('click')])}>Add step</button>
       <div className="row">
-        <button onClick={() => setSteps([...steps, emptyStep('click')])}>Add step</button>
         <span className="spacer" />
         <label>
           Step timeout (seconds)
@@ -182,7 +184,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
       </fieldset>
       {trial && (
         <>
-          <p role="status">
+          <p role="status" className={`badge ${trial.status}`} style={{ justifySelf: 'start' }}>
             {trial.status === 'running' ? 'Try run running…' : `Try run ${trial.status}`}
             {trial.error ? `: ${trial.error}` : ''}
           </p>
@@ -205,7 +207,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
   return (
     <div className="with-aside">
       {editor}
-      <aside aria-label="Manual mode help">
+      <aside className="panel" aria-label="Manual mode help">
         <h3>Your input</h3>
         <pre className="input">{assist.text || '(none)'}</pre>
         {assist.elements.length > 0 && (

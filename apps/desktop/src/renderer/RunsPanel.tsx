@@ -54,12 +54,12 @@ export function RunsPanel({ test, live }: { test: TestRow; live: LiveRun | null 
   }, [openRun, stepsTick]);
 
   return (
-    <section aria-label={`Runs for ${test.title}`}>
-      <h2>Runs: {test.title}</h2>
+    <section className="panel" aria-label={`Runs for ${test.title}`}>
+      <h2>Runs · {test.title}</h2>
       {error && <p role="alert" className="error">{error}</p>}
       {live && (
         <>
-          <p role="status">
+          <p role="status" className={`badge ${live.status}`} style={{ justifySelf: 'start' }}>
             {live.status === 'running' ? 'Running…' : `Run ${live.status}`}
             {live.error ? `: ${live.error}` : ''}
           </p>
@@ -74,10 +74,11 @@ export function RunsPanel({ test, live }: { test: TestRow; live: LiveRun | null 
       {runs.length === 0 ? (
         <p className="muted">No runs yet.</p>
       ) : (
-        <ul>
+        <ul className="history">
           {runs.map((r) => (
             <li key={r.id}>
-              <button className="link" onClick={() => setOpenRun(r.id)}>
+              <button className={r.id === openRun ? 'active' : ''} onClick={() => setOpenRun(r.id)}>
+                <span className={`mark ${r.status}`} aria-hidden="true">{r.status === 'passed' ? '✓' : r.status === 'failed' ? '✗' : '…'}</span>
                 {new Date(r.started_at).toLocaleString()}
                 {r.duration_ms != null ? ` (${r.duration_ms} ms)` : ''} — {r.status}
               </button>
@@ -95,8 +96,9 @@ function StepList({ test, steps }: { test: TestRow; steps: ShownStep[] }) {
   return (
     <ol className="steps">
       {steps.map((s) => (
-        <li key={s.index}>
-          <span aria-label={s.status}>{MARK[s.status]}</span> {test.steps[s.index] ? describeStep(test.steps[s.index]) : `Step ${s.index + 1}`}
+        <li key={s.index} className={s.status}>
+          <span className={`mark ${s.status}`} aria-label={s.status}>{MARK[s.status]}</span>
+          <span>{test.steps[s.index] ? describeStep(test.steps[s.index]) : `Step ${s.index + 1}`}</span>
           {s.error && <p className="error">{s.error}</p>}
           {s.screenshot_path && <Screenshot path={s.screenshot_path} index={s.index} />}
           {s.uploadFailed && <p className="muted">Screenshot upload pending (kept on this computer)</p>}

@@ -58,7 +58,7 @@ export function TeamPanel({ team, userId, onLeft, onClose }: { team: Team; userI
   }
 
   return (
-    <section aria-label="Team settings" className="stack">
+    <section aria-label="Team settings" className="stack panel">
       <div className="row">
         <h1>{team.name}</h1>
         <span className="spacer" />

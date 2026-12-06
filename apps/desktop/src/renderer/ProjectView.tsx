@@ -23,14 +23,16 @@ export function ProjectView({ project, onUpdated }: { project: Project; onUpdate
           />
         ) : (
           <>
-            <div className="row">
-              <h1>{project.name}</h1>
-              <button onClick={() => setEditing(true)}>Edit project</button>
+            <div className="project-head">
+              <div className="stack" style={{ gap: 4 }}>
+                <h1>{project.name}</h1>
+                <span className="url">{project.base_url}</span>
+              </div>
+              <button className="link" onClick={() => setEditing(true)}>Edit project</button>
             </div>
-            <p className="muted">{project.base_url}</p>
           </>
         )}
-        <div role="tablist" className="row">
+        <div role="tablist">
           <button role="tab" aria-selected={tab === 'tests'} className={tab === 'tests' ? 'active' : ''} onClick={() => setTab('tests')}>
             Tests
           </button>
@@ -91,7 +93,7 @@ function EditProject({ project, onDone }: { project: Project; onDone: (p: Projec
   }
 
   return (
-    <form className="stack" aria-label="Edit project" onSubmit={save}>
+    <form className="stack panel" aria-label="Edit project" onSubmit={save}>
       <label>
         Project name
         <input required aria-label="Edit project name" value={name} onChange={(e) => setName(e.target.value)} />

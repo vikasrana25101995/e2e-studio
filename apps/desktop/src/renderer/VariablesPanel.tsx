@@ -29,7 +29,7 @@ export function VariablesPanel({ projectId }: { projectId: string }) {
     });
 
   return (
-    <section>
+    <section className="panel">
       {error && <p role="alert" className="error">{error}</p>}
       <h2>Variables</h2>
       <p className="muted">Use as {'{{name}}'} in steps. Shared with your team.</p>

@@ -97,58 +97,64 @@ export function TestsPane({ project }: { project: Project }) {
           onClose={() => discardOk() && setGenerating(false)}
         />
       )}
+      <div className="with-runs">
       <section>
-        <div className="row">
+        <div className="toolbar">
           <h2>Tests</h2>
           <span className="spacer" />
           <label className="row">
             <input type="checkbox" checked={headed} onChange={(e) => setHeaded(e.target.checked)} /> Show browser
           </label>
-          <button disabled={running || tests.length === 0} onClick={() => void run(tests.map((t) => t.id))}>Run all</button>
           <button disabled={running || picked.size === 0} onClick={() => void run(tests.filter((t) => picked.has(t.id)).map((t) => t.id))}>
             Run selected ({picked.size})
           </button>
-          <button onClick={() => (!generating || discardOk()) && setGenerating((g) => !g)}>Generate with AI</button>
-          <button className="primary" onClick={() => edit('new')}>New test</button>
+          <button className="dark" disabled={running || tests.length === 0} onClick={() => void run(tests.map((t) => t.id))}><span aria-hidden="true">▶</span> Run all</button>
+          <button className="soft" onClick={() => (!generating || discardOk()) && setGenerating((g) => !g)}><span aria-hidden="true">✦</span> Generate with AI</button>
+          <button className="primary" onClick={() => edit('new')}><span aria-hidden="true">+</span> New test</button>
         </div>
         {error && <p role="alert" className="error">{error}</p>}
         {tests.length === 0 ? (
-          <p className="muted">No tests yet.</p>
+          <p className="panel muted">No tests yet. Create one by hand, record one, or generate some with AI.</p>
         ) : (
+          <div className="table-card" style={{ overflowX: 'auto' }}>
           <table>
             <thead>
-              <tr><th>Title</th><th>Status</th><th>Source</th><th /></tr>
+              <tr><th>Test</th><th>Status</th><th>Source</th><th style={{ textAlign: 'right' }}>Actions</th></tr>
             </thead>
             <tbody>
               {tests.map((t) => (
                 <tr key={t.id}>
                   <td><button className="link" onClick={() => edit(t.id)}>{t.title}</button></td>
-                  <td>{t.status}</td>
-                  <td>{t.source}</td>
-                  <td className="row">
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${t.title}`}
-                      checked={picked.has(t.id)}
-                      onChange={(e) =>
-                        setPicked((p) => {
-                          const next = new Set(p);
-                          if (e.target.checked) next.add(t.id);
-                          else next.delete(t.id);
-                          return next;
-                        })
-                      }
-                    />
-                    <button aria-label={`Run ${t.title}`} disabled={running} onClick={() => void run([t.id])}>Run</button>
-                    <button aria-label={`Runs for ${t.title}`} onClick={() => void showRuns(t.id)}>Runs</button>
+                  <td><span className={`badge ${t.status}`}>{t.status}</span></td>
+                  <td><span className={`badge ${t.source}`}>{t.source}</span></td>
+                  <td>
+                    <div className="actions">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${t.title}`}
+                        checked={picked.has(t.id)}
+                        onChange={(e) =>
+                          setPicked((p) => {
+                            const next = new Set(p);
+                            if (e.target.checked) next.add(t.id);
+                            else next.delete(t.id);
+                            return next;
+                          })
+                        }
+                      />
+                      <button className="icon" title="Run" aria-label={`Run ${t.title}`} disabled={running} onClick={() => void run([t.id])}>▶</button>
+                      <button className="icon" title="Runs" aria-label={`Runs for ${t.title}`} onClick={() => void showRuns(t.id)}>↺</button>
+                    </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </section>
       {selected && <RunsPanel key={selected.id} test={selected} live={live} />}
+      </div>
     </>
   );
 }

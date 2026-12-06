@@ -87,52 +87,30 @@ export function Workspace({ email, userId }: { email: string; userId: string }) 
 
   return (
     <div className="app">
-      <header>
-        <strong>E2E Studio</strong>
+      <aside className="sidebar">
+        <div className="brand"><span className="logo" aria-hidden="true">✓</span>E2E Studio</div>
         {teams && teams.length > 1 && (
-          <select aria-label="Team" value={teamId ?? ''} onChange={(e) => setTeamId(e.target.value)}>
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>{t.name}</option>
-            ))}
-          </select>
-        )}
-        {team && <button onClick={() => setShowTeam((s) => !s)}>Team settings</button>}
-        <span className="spacer" />
-        <span className="muted">{email}</span>
-        <button onClick={() => void db.auth.signOut({ scope: 'local' })}>Sign out</button>
-      </header>
-      {!online && <p role="status" className="banner">You are offline. Editing is disabled; run results will upload when you are back online.</p>}
-      {error && <p role="alert" className="error">{error}</p>}
-      <fieldset className="plain" disabled={!online}>
-      <Invites
-        onJoined={(id) => {
-          setTeamId(id);
-          void loadTeams();
-        }}
-      />
-      {teams === null ? (
-        <p className="muted">Loading…</p>
-      ) : teams.length === 0 ? (
-        <main>
-          <CreateTeam
-            onCreated={(id) => {
-              setTeamId(id);
-              void loadTeams();
-            }}
-            onError={setError}
-          />
-        </main>
-      ) : (
-        <div className="columns">
-          <nav aria-label="Projects">
-            <h2>Projects</h2>
-            <ul>
-              {projects.map((p) => (
-                <li key={p.id}>
-                  <button className={p.id === projectId ? 'active' : ''} onClick={() => setProjectId(p.id)}>{p.name}</button>
-                </li>
+          <label>
+            Team
+            <select aria-label="Team" value={teamId ?? ''} onChange={(e) => setTeamId(e.target.value)}>
+              {teams.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
               ))}
-            </ul>
+            </select>
+          </label>
+        )}
+        {teams && teams.length > 0 && (
+          <fieldset className="plain stack" disabled={!online}>
+            <nav aria-label="Projects" className="stack">
+              <h2>Projects</h2>
+              <ul>
+                {projects.map((p) => (
+                  <li key={p.id}>
+                    <button className={p.id === projectId ? 'active' : ''} onClick={() => setProjectId(p.id)}>{p.name}</button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
             {teamId && (
               <NewProject
                 teamId={teamId}
@@ -143,28 +121,58 @@ export function Workspace({ email, userId }: { email: string; userId: string }) 
                 onError={setError}
               />
             )}
-          </nav>
+          </fieldset>
+        )}
+        <div className="account">
+          {team && <button className={showTeam ? 'active' : ''} onClick={() => setShowTeam((s) => !s)}>Team settings</button>}
+          <span className="who">{email}</span>
+          <button onClick={() => void db.auth.signOut({ scope: 'local' })}>Sign out</button>
+        </div>
+      </aside>
+      <div className="content">
+        {!online && <p role="status" className="banner warn">You are offline. Editing is disabled; run results will upload when you are back online.</p>}
+        {error && <p role="alert" className="error">{error}</p>}
+        <fieldset className="plain" disabled={!online}>
           <main>
-            {showTeam && team && (
-              <TeamPanel
-                key={team.id}
-                team={team}
-                userId={userId}
-                onClose={() => setShowTeam(false)}
-                onLeft={() => {
-                  setShowTeam(false);
-                  setTeamId(null);
+            <Invites
+              onJoined={(id) => {
+                setTeamId(id);
+                void loadTeams();
+              }}
+            />
+            {teams === null ? (
+              <p className="muted">Loading…</p>
+            ) : teams.length === 0 ? (
+              <CreateTeam
+                onCreated={(id) => {
+                  setTeamId(id);
                   void loadTeams();
                 }}
+                onError={setError}
               />
+            ) : (
+              <>
+                {showTeam && team && (
+                  <TeamPanel
+                    key={team.id}
+                    team={team}
+                    userId={userId}
+                    onClose={() => setShowTeam(false)}
+                    onLeft={() => {
+                      setShowTeam(false);
+                      setTeamId(null);
+                      void loadTeams();
+                    }}
+                  />
+                )}
+                <div hidden={showTeam && !!team}>
+                  {project ? <ProjectView key={project.id} project={project} onUpdated={(p) => setProjects((ps) => ps.map((x) => (x.id === p.id ? p : x)))} /> : <p className="muted">Select or create a project.</p>}
+                </div>
+              </>
             )}
-            <div hidden={showTeam && !!team}>
-              {project ? <ProjectView key={project.id} project={project} onUpdated={(p) => setProjects((ps) => ps.map((x) => (x.id === p.id ? p : x)))} /> : <p className="muted">Select or create a project.</p>}
-            </div>
           </main>
-        </div>
-      )}
-      </fieldset>
+        </fieldset>
+      </div>
     </div>
   );
 }
@@ -181,7 +189,7 @@ function CreateTeam({ onCreated, onError }: { onCreated: (id: string) => void; o
     }
   }
   return (
-    <form className="stack" onSubmit={submit}>
+    <form className="stack panel" style={{ maxWidth: 420 }} onSubmit={submit}>
       <h1>Create your first team</h1>
       <label>
         Team name
@@ -216,7 +224,7 @@ function NewProject(props: { teamId: string; onCreated: (p: Project) => void; on
         Base URL
         <input required placeholder="http://localhost:3000" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
       </label>
-      <button type="submit">Add project</button>
+      <button type="submit" className="primary">Add project</button>
     </form>
   );
 }
@@ -247,7 +255,7 @@ function Invites({ onJoined }: { onJoined: (teamId: string) => void }) {
     <section aria-label="Team invites" className="stack">
       {error && <p role="alert" className="error">{error}</p>}
       {invites.map((i) => (
-        <div key={i.team_id} className="banner">
+        <div key={i.team_id} className="banner info">
           You are invited to join {i.team_name}.
           <button className="primary" aria-label={`Join ${i.team_name}`} onClick={() => void answer(i, true)}>Join</button>
           <button aria-label={`Decline ${i.team_name}`} onClick={() => void answer(i, false)}>Decline</button>

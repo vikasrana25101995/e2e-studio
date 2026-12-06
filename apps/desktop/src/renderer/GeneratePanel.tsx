@@ -117,7 +117,7 @@ export function GeneratePanel(props: { project: Project; onSaved: () => void; on
     });
 
   return (
-    <section aria-label="Generate tests">
+    <section className="panel" aria-label="Generate tests">
       <div className="row">
         <h2>Generate tests</h2>
         <span className="spacer" />
@@ -130,7 +130,7 @@ export function GeneratePanel(props: { project: Project; onSaved: () => void; on
           <button onClick={() => props.onManual({ text, elements })}>Continue manually</button>
         </div>
       )}
-      <div role="tablist" className="row">
+      <div role="tablist">
         {KINDS.map((k) => (
           <button key={k.kind} role="tab" aria-selected={kind === k.kind} className={kind === k.kind ? 'active' : ''} onClick={() => setKind(k.kind)}>
             {k.label}
