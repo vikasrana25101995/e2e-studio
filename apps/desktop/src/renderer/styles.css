@@ -24,8 +24,19 @@
   color-scheme: light dark;
   font: 14px/1.45 -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', system-ui, sans-serif;
 }
+/* Theme: data-theme on <html> is 'light', 'dark' or 'system' (follows macOS). */
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] {
+  color-scheme: dark;
+    --bg: #0b1120; --surface: #111827; --surface-2: #0f172a; --fg: #f1f5f9; --muted: #94a3b8; --line: #1f2937;
+    --accent: #818cf8; --accent-soft: #1e1b4b; --accent-fg: #c7d2fe;
+    --pass: #22c55e; --pass-soft: #052e16; --pass-fg: #86efac;
+    --fail: #f87171; --fail-soft: #2a0f12; --fail-fg: #fca5a5;
+    --warn: #fbbf24; --warn-soft: #2a1d05; --warn-fg: #fcd34d;
+    --side-bg: #020617; --side-line: #1e293b;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #0b1120; --surface: #111827; --surface-2: #0f172a; --fg: #f1f5f9; --muted: #94a3b8; --line: #1f2937;
     --accent: #818cf8; --accent-soft: #1e1b4b; --accent-fg: #c7d2fe;
     --pass: #22c55e; --pass-soft: #052e16; --pass-fg: #86efac;
@@ -160,8 +171,6 @@ td .shot { max-width: 240px; }
 .editor-actions button { width: 32px; min-height: 32px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
 button.add-step { border-style: dashed; color: var(--accent); min-height: 42px; width: 100%; }
 aside pre.input { max-height: 300px; overflow: auto; margin: 0; }
-.palette { display: flex; flex-wrap: wrap; gap: 6px; }
-.palette button { border-radius: 999px; min-height: 30px; font-size: 12px; }
 
 /* Auth */
 .auth { max-width: 380px; margin: 14vh auto; padding: 32px; display: grid; gap: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
@@ -178,3 +187,36 @@ p.badge { white-space: normal; margin: 0; padding: 6px 10px; font-size: 13px; }
 .actions input[type='checkbox'] { margin-right: 6px; }
 p.badge { text-transform: none; }
 .sidebar .who { white-space: nowrap; }
+.meter { height: 8px; border-radius: 4px; background: var(--accent-soft); overflow: hidden; }
+.meter > span { display: block; height: 100%; background: var(--accent); }
+.howto { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13px; }
+code { font: 12px ui-monospace, Menlo, monospace; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; overflow-wrap: anywhere; }
+main { grid-template-columns: minmax(0, 1fr); }
+main > *, .panel, .howto li { min-width: 0; }
+form.row { align-items: flex-end; }
+form.row label { flex: 0 1 320px; }
+
+/* Roomier sidebar and editor */
+.sidebar button.new-project { justify-content: flex-start; border-style: dashed; color: #a5b4fc; }
+.sidebar .new-project-form { padding: 12px; border: 1px solid var(--side-line); border-radius: var(--radius); background: #0b1328; }
+.sidebar .new-project-form .row > * { flex: 1; }
+.title-field input { font-size: 18px; font-weight: 700; min-height: 44px; }
+.editor-table th.num { width: 44px; }
+.editor-table th.action { width: 160px; }
+.editor-table th.result { width: 160px; }
+.editor-table th.editor-actions-head { width: 140px; }
+.editor-table select { width: 100%; }
+.editor-actions { justify-content: flex-end; }
+.run-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 10px 14px; border-radius: var(--radius); background: var(--surface-2); border: 1px solid var(--line); }
+label.inline { display: flex; align-items: center; gap: 8px; }
+label.inline input { width: 72px; }
+.save-bar { padding-top: 14px; border-top: 1px solid var(--line); }
+.panel { padding: 22px; gap: 18px; }
+td.editor-actions { display: table-cell; white-space: nowrap; text-align: right; }
+details.import { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; }
+details.import[open] { display: grid; gap: 10px; }
+details.import summary { cursor: pointer; font-weight: 600; color: var(--accent); }
+details.import textarea { font: 12px/1.5 ui-monospace, Menlo, monospace; }
+details.import ul { margin: 0; padding-left: 18px; font-size: 12px; }
+/* Space between the editor's sections (title, steps, add step, paste, try run). */
+.panel > fieldset.plain { display: grid; gap: 14px; }

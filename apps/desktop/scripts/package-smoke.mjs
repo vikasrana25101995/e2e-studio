@@ -25,7 +25,6 @@ check(existsSync(join(resources, 'app.asar')), 'app.asar exists');
 const inAsar = new Set(listPackage(join(resources, 'app.asar')).map((p) => p.replaceAll('\\', '/')));
 for (const f of ['main.cjs', 'runner.cjs', 'install-browser.cjs']) check(inAsar.has(`/dist/${f}`), `dist/${f} is in app.asar`);
 const unpacked = join(resources, 'app.asar.unpacked', 'node_modules');
-check(existsSync(join(unpacked, 'playwright', 'cli.js')), 'playwright/cli.js is unpacked (record)');
 check(existsSync(join(unpacked, 'playwright-core', 'package.json')), 'playwright-core is unpacked');
 const req = createRequire(join(resources, 'app.asar.unpacked', 'x.js'));
 check(Boolean(req.resolve('playwright')), 'playwright resolves from the unpacked app');

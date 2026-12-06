@@ -103,4 +103,20 @@ describe('parseCodegen', () => {
     ]);
     expect(warnings).toHaveLength(2);
   });
+
+  it('reads a @playwright/test file and takes the title from test()', () => {
+    const src = [
+      "import { test, expect } from '@playwright/test';",
+      '',
+      "test('User can sign in', async ({ page }) => {",
+      "  await page.goto('http://localhost:3000/login');",
+      "  await page.getByRole('button', { name: 'Login' }).click();",
+      '});',
+    ].join('\n');
+    expect(parseCodegen(src, { baseUrl: 'http://localhost:3000' })).toEqual({
+      steps: [{ action: 'goto', url: 'login' }, { action: 'click', target: 'Login button' }],
+      warnings: [],
+      title: 'User can sign in',
+    });
+  });
 });

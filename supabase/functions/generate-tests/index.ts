@@ -9,8 +9,8 @@ const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const asUser = (token: string) =>
   createClient(url, anonKey, { global: { headers: { Authorization: `Bearer ${token}` } } });
 
-// Lazy: a missing ANTHROPIC_API_KEY surfaces as AI_UNAVAILABLE on first use, not a boot crash.
-let generate: Deps['generate'] | null = null;
+// A missing key surfaces as AI_UNAVAILABLE on first use, not a boot crash.
+const serverKey = Deno.env.get('ANTHROPIC_API_KEY');
 
 const deps: Deps = {
   async getUserId(token) {
@@ -23,7 +23,13 @@ const deps: Deps = {
     const row = (data as { used: number; monthly_limit: number }[] | null)?.[0];
     return row ? { used: Number(row.used), limit: Number(row.monthly_limit) } : null;
   },
-  generate: (prompt) => (generate ??= makeGenerate(new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') })))(prompt),
+  async getApiKey(teamId) {
+    const { data, error } = await service.rpc('team_ai_key', { p_team: teamId });
+    if (error) throw error;
+    return (data as string | null) || null;
+  },
+  // ponytail: a client per call; cache by key if construction ever shows up in latency.
+  generate: (prompt, apiKey) => makeGenerate(new Anthropic({ apiKey: apiKey ?? serverKey }))(prompt),
   async recordUsage(teamId, userId, u) {
     const { error } = await service
       .from('ai_usage')

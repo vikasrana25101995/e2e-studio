@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TestCaseSchema } from '@e2e-studio/steps';
-import { crawlForWorker, runForWorker, type CrawlEvent, type WorkerEvent } from './worker.ts';
+import { runForWorker, type WorkerEvent } from './worker.ts';
 
 const fixtures = fileURLToPath(new URL('../test/fixtures/', import.meta.url));
 const loginTest = async () => TestCaseSchema.parse(JSON.parse(await readFile(join(fixtures, 'login.test.json'), 'utf8')));
@@ -39,13 +39,4 @@ describe('runForWorker', () => {
     expect(events[0]).toMatchObject({ type: 'done', status: 'failed' });
     expect((events[0] as { error: string }).error).toMatch(/^Runner error: /);
   }, 60_000);
-});
-
-describe('crawlForWorker', () => {
-  it('posts crawlFailed instead of throwing', async () => {
-    const events: CrawlEvent[] = [];
-    await crawlForWorker({ kind: 'crawl', url: 'http://127.0.0.1:9/nothing', headless: true }, (e) => events.push(e));
-    expect(events).toHaveLength(1);
-    expect(events[0].type).toBe('crawlFailed');
-  });
 });

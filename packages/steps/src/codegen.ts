@@ -63,11 +63,14 @@ function parseLine(line: string): Step | null {
   return null;
 }
 
-// Codegen's JavaScript-target scaffolding around the recorded lines.
+// Scaffolding around the steps: codegen's JavaScript target and @playwright/test files.
+const TEST_START = /^test(?:\.only)?\(\s*(['"`])(.*)\1\s*,\s*async\s*\(\s*\{[^}]*\}\s*\)\s*=>\s*\{$/;
 const BOILERPLATE = [
   /^$/,
   /^\/\//,
-  /^const \{ [\w, ]+ \} = require\('playwright'\);$/,
+  /^const \{ [\w, ]+ \} = require\('(@playwright\/test|playwright)'\);?$/,
+  /^import \{ [\w, ]+ \} from '(@playwright\/test|playwright)';?$/,
+  TEST_START,
   /^\(async \(\) => \{$/,
   /^const browser = await \w+\.launch\(/,
   /^(headless|channel): .*$/,
@@ -93,11 +96,13 @@ function slugOf(target: string): string {
   return words.join(' ').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'secret';
 }
 
-export function parseCodegen(source: string, opts: { baseUrl?: string } = {}): { steps: Step[]; warnings: string[] } {
+export function parseCodegen(source: string, opts: { baseUrl?: string } = {}): { steps: Step[]; warnings: string[]; title?: string } {
   const steps: Step[] = [];
   const warnings: string[] = [];
+  let title: string | undefined;
   source.split('\n').forEach((raw, i) => {
     const line = raw.trim();
+    title ??= TEST_START.exec(line)?.[2];
     if (BOILERPLATE.some((re) => re.test(line))) return;
     const step = /^await (page|expect)/.test(line) ? parseLine(line) : null;
     if (step) steps.push(step);
@@ -114,5 +119,5 @@ export function parseCodegen(source: string, opts: { baseUrl?: string } = {}): {
       warnings.push(`Step ${i + 1}: replaced the typed value for "${step.target}" with {{${name}}}. Add a secret named "${name}" before running.`);
     }
   });
-  return { steps, warnings };
+  return { steps, warnings, title };
 }

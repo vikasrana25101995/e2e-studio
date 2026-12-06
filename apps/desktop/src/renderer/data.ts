@@ -205,7 +205,7 @@ export async function screenshotUrl(db: SupabaseClient, path: string): Promise<s
 
 export const failInterruptedRuns = (db: SupabaseClient) => q<number>(db.rpc('fail_interrupted_runs'));
 
-export type AiInputKind = 'description' | 'crawl' | 'doc' | 'recording';
+export type AiInputKind = 'description' | 'doc';
 export interface AiInput { kind: AiInputKind; text: string; baseUrl: string }
 export interface Rejected { title?: string; error: string }
 
@@ -240,6 +240,14 @@ export async function getAiBudget(db: SupabaseClient, teamId: string): Promise<A
   const rows = await q<{ used: number; monthly_limit: number }[] | null>(db.rpc('ai_budget', { p_team: teamId }));
   const row = rows?.[0];
   return row ? { used: Number(row.used), limit: Number(row.monthly_limit) } : null;
+}
+
+/** Whether the team saved its own Anthropic key (the key itself is never readable by clients). */
+export const teamAiKeySet = (db: SupabaseClient, teamId: string) => q<boolean>(db.rpc('team_ai_key_set', { p_team: teamId }));
+
+/** Owners only. key: null keeps the saved key, '' removes it (AI turns off), else saves it encrypted. */
+export async function setTeamAi(db: SupabaseClient, teamId: string, key: string | null, limit: number): Promise<void> {
+  await q(db.rpc('set_team_ai', { p_team: teamId, p_key: key, p_limit: limit }));
 }
 
 /** Spec §6.5: teammates see runs change live. RLS still filters what each client receives. */

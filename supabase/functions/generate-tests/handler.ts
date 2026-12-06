@@ -11,7 +11,9 @@ export interface Deps {
   getUserId(token: string): Promise<string | null>;
   /** null when the caller is not a member of the team. */
   getBudget(token: string, teamId: string): Promise<Budget | null>;
-  generate(prompt: string): Promise<GenerateResult>;
+  /** The team's own Anthropic key (Team settings), or null to use the server's key. */
+  getApiKey(teamId: string): Promise<string | null>;
+  generate(prompt: string, apiKey: string | null): Promise<GenerateResult>;
   recordUsage(teamId: string, userId: string, usage: Usage): Promise<void>;
 }
 
@@ -74,9 +76,11 @@ async function handle(req: Request, deps: Deps): Promise<Response> {
       console.error('ai_usage insert failed', { teamId, userId, ...usage }, e));
 
   const prompt = buildPrompt(input);
+  let apiKey: string | null;
   let first: GenerateResult;
   try {
-    first = await deps.generate(prompt);
+    apiKey = await deps.getApiKey(teamId);
+    first = await deps.generate(prompt, apiKey);
   } catch (e) {
     console.error('generate-tests AI call failed', e);
     return fail(503, 'AI_UNAVAILABLE', 'AI service unavailable');
@@ -85,7 +89,7 @@ async function handle(req: Request, deps: Deps): Promise<Response> {
   let result = splitTests(first.output);
 
   if (result.rejected.length > 0) {
-    const second = await deps.generate(retryPrompt(prompt, result.rejected)).catch(() => null);
+    const second = await deps.generate(retryPrompt(prompt, result.rejected), apiKey).catch(() => null);
     if (second) {
       await record(second.usage);
       result = splitTests(second.output);

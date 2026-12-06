@@ -11,12 +11,14 @@ const goodBody = { teamId: TEAM, input: { kind: 'description', text: 'Users can 
 
 function setup(opts: { outputs?: unknown[]; deps?: Partial<Deps> } = {}) {
   const outputs = [...(opts.outputs ?? [{ tests: [valid('A'), valid('B')] }])];
-  const calls = { prompts: [] as string[], usage: [] as unknown[] };
+  const calls = { prompts: [] as string[], usage: [] as unknown[], keys: [] as (string | null)[] };
   const deps: Deps = {
     getUserId: async (token) => (token === 'good' ? 'user-1' : null),
     getBudget: async () => ({ used: 0, limit: 1000 }),
-    generate: async (prompt) => {
+    getApiKey: async () => null,
+    generate: async (prompt, apiKey) => {
       calls.prompts.push(prompt);
+      calls.keys.push(apiKey);
       const output = outputs.shift();
       if (output instanceof Error) throw output;
       return { output, usage: { inputTokens: 10, outputTokens: 5 } };
@@ -167,4 +169,18 @@ Deno.test('500 INTERNAL when a dependency throws unexpectedly', async () => {
   const r = await handleGenerate(post(goodBody), deps);
   assertEquals(r.status, 500);
   assertEquals((await r.json()).error.code, 'INTERNAL');
+});
+
+Deno.test("uses the team's own key for every call, including the retry", async () => {
+  const { deps, calls } = setup({ outputs: [{ tests: [invalid] }, { tests: [valid('A')] }], deps: { getApiKey: async () => 'sk-team' } });
+  const r = await handleGenerate(post(goodBody), deps);
+  assertEquals(r.status, 200);
+  assertEquals(calls.keys, ['sk-team', 'sk-team']);
+});
+
+Deno.test('AI_UNAVAILABLE when the team key cannot be read', async () => {
+  const { deps } = setup({ deps: { getApiKey: async () => { throw new Error('db down'); } } });
+  const r = await handleGenerate(post(goodBody), deps);
+  assertEquals(r.status, 503);
+  assertEquals((await r.json()).error.code, 'AI_UNAVAILABLE');
 });

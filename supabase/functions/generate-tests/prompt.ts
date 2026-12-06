@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ROLE_TO_WORD } from '@e2e-studio/steps';
 
 export const InputSchema = z.object({
-  kind: z.enum(['description', 'crawl', 'doc', 'recording']),
+  kind: z.enum(['description', 'doc']),
   text: z.string().min(1).max(100_000),
   baseUrl: z.url(),
 });
@@ -10,9 +10,7 @@ export type GenerateInput = z.infer<typeof InputSchema>;
 
 const LABEL: Record<GenerateInput['kind'], string> = {
   description: 'Plain-English description of what to test',
-  crawl: 'Accessibility snapshot (ARIA YAML) of the page',
   doc: 'Requirements document',
-  recording: 'Steps recorded from a real user session; keep them and add useful assertions',
 };
 
 const roleWords = [...ROLE_TO_WORD.values()].join(', ');

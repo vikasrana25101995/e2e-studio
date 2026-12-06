@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { inviteMember, listMembers, listTeamInvites, removeMember, revokeInvite, setMemberRole, type Member, type Team } from './data.ts';
+import { getAiBudget, inviteMember, setTeamAi, teamAiKeySet, listMembers, listTeamInvites, removeMember, revokeInvite, setMemberRole, type AiBudget, type Member, type Team } from './data.ts';
 import { db } from './supabase.ts';
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -120,9 +120,111 @@ export function TeamPanel({ team, userId, onLeft, onClose }: { team: Team; userI
           )}
         </>
       )}
+      <AiSettings teamId={team.id} owner={owner} />
       <div>
         <button className="danger" onClick={() => void leave()}>Leave team</button>
       </div>
+    </section>
+  );
+}
+
+/** Owners bring the team's own Anthropic key (kept encrypted on the server) and set its monthly limit. */
+function AiSettings({ teamId, owner }: { teamId: string; owner: boolean }) {
+  const [budget, setBudget] = useState<AiBudget | null | undefined>(undefined);
+  const [hasKey, setHasKey] = useState(false);
+  const [key, setKey] = useState('');
+  const [limit, setLimit] = useState('1000000');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = () =>
+    Promise.all([getAiBudget(db, teamId), teamAiKeySet(db, teamId)]).then(
+      ([b, k]) => {
+        setBudget(b);
+        setHasKey(k);
+        if (k && b) setLimit(String(b.limit));
+      },
+      (e) => {
+        setBudget(null);
+        setError(messageOf(e));
+      },
+    );
+
+  useEffect(() => {
+    void load();
+  }, [teamId]);
+
+  async function save(e: FormEvent, removing = false) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    const n = Number(limit);
+    if (!removing && (!Number.isInteger(n) || n < 0)) return setError('Monthly token limit must be a whole number, 0 or more.');
+    if (removing && !window.confirm('Remove the team’s API key? AI turns off until a key is saved again.')) return;
+    setBusy(true);
+    try {
+      await setTeamAi(db, teamId, removing ? '' : key.trim() || null, removing ? 0 : n);
+      setKey('');
+      setNotice(removing ? 'API key removed. AI is off.' : 'AI settings saved.');
+      await load();
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (budget === undefined) return null;
+  const on = !!budget && budget.limit > 0;
+  const pct = on ? Math.min(100, Math.round((budget.used / budget.limit) * 100)) : 0;
+  return (
+    <section aria-label="AI" className="stack">
+      <div className="row">
+        <h2>AI test generation</h2>
+        <span className={`badge ${on ? 'passed' : 'draft'}`} style={{ textTransform: 'none' }}>{on ? 'Enabled' : 'Not enabled'}</span>
+        {hasKey && <span className="badge">Team API key saved</span>}
+      </div>
+      {on && (
+        <>
+          <p className="muted">
+            {budget.used.toLocaleString('en-US')} of {budget.limit.toLocaleString('en-US')} tokens used this month ({pct}%).
+          </p>
+          <div className="meter" aria-hidden="true"><span style={{ width: `${pct}%` }} /></div>
+        </>
+      )}
+      {error && <p role="alert" className="error">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {owner ? (
+        <form className="stack" aria-label="AI settings" onSubmit={(e) => void save(e)}>
+          <div className="row" style={{ alignItems: 'flex-end' }}>
+            <label style={{ flex: '1 1 320px' }}>
+              Anthropic API key
+              <input
+                type="password"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={hasKey ? 'Saved. Type a new key to replace it' : 'sk-ant-…'}
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+              />
+            </label>
+            <label style={{ flex: '0 1 200px' }}>
+              Monthly token limit
+              <input type="number" min={0} step={1000} value={limit} onChange={(e) => setLimit(e.target.value)} />
+            </label>
+            <button type="submit" className="primary" disabled={busy || (!hasKey && !key.trim())}>Save AI settings</button>
+            {hasKey && (
+              <button type="button" className="danger" disabled={busy} onClick={(e) => void save(e, true)}>Remove key</button>
+            )}
+          </div>
+          <p className="muted">
+            The key is stored encrypted on the server and is never shown again, even to owners. AI usage is billed to that key’s Anthropic account.
+          </p>
+        </form>
+      ) : (
+        !on && <p className="muted">AI is off for this team. Ask a team owner to add an Anthropic API key here.</p>
+      )}
     </section>
   );
 }

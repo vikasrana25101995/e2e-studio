@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Step } from '@e2e-studio/steps';
+import { parseCodegen, type Step } from '@e2e-studio/steps';
 import { deleteTest, getTest, listVariables, saveTest, type Project } from './data.ts';
 import type { Assist } from './GeneratePanel.tsx';
 import { tryRun, type LiveRun } from './runFlow.ts';
@@ -21,6 +21,8 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
   const [headed, setHeaded] = useState(true);
   const [trial, setTrial] = useState<LiveRun | null>(null);
   const [trying, setTrying] = useState(false);
+  const [code, setCode] = useState('');
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
 
   // Marks belong to the steps they ran; any edit makes them stale.
   useEffect(() => setTrial(null), [steps]);
@@ -45,6 +47,18 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
     [next[i], next[j]] = [next[j], next[i]];
     setSteps(next);
   };
+
+  function importCode() {
+    const r = parseCodegen(code, { baseUrl: project.base_url });
+    setImportWarnings(r.warnings);
+    if (r.steps.length === 0) return setErrors(['No steps found in that code.']);
+    setErrors([]);
+    // A fresh editor holds one blank goto: replace it rather than append after it.
+    const blank = steps.length === 1 && steps[0].action === 'goto' && !steps[0].url;
+    setSteps(blank ? r.steps : [...steps, ...r.steps]);
+    if (!title.trim() && r.title) setTitle(r.title);
+    setCode('');
+  }
 
   async function save(status: 'draft' | 'saved') {
     if (busy || trying) return;
@@ -114,14 +128,14 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
   const editor = (
     <section className="panel">
       <fieldset disabled={trying} className="plain">
-      <label>
+      <label className="title-field">
         Title
-        <input style={{ fontSize: 18, fontWeight: 700 }} value={title} onChange={(e) => setTitle(e.target.value)} />
+        <input placeholder="e.g. User can sign in" value={title} onChange={(e) => setTitle(e.target.value)} />
       </label>
       <div className="table-card" style={{ overflowX: 'auto' }}>
       <table className="editor-table">
         <thead>
-          <tr><th>#</th><th>Action</th><th>Fields</th><th>Result</th><th /></tr>
+          <tr><th className="num">#</th><th className="action">Action</th><th>Fields</th>{trial && <th className="result">Result</th>}<th className="editor-actions-head" /></tr>
         </thead>
         <tbody>
           {steps.map((s, i) => {
@@ -148,7 +162,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
                   />
                 ))}
               </td>
-              <td>
+              {trial && <td>
                 {r && (
                   <>
                     <span className={`mark ${r.status}`} aria-label={`Step ${i + 1} ${r.status}`}>{MARK[r.status]}</span>
@@ -156,7 +170,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
                     {r.screenshotUrl && <img className="shot" src={r.screenshotUrl} alt={`Try-run screenshot for step ${i + 1}`} />}
                   </>
                 )}
-              </td>
+              </td>}
               <td className="editor-actions">
                 <button aria-label={`Run till step ${i + 1}`} disabled={trying} onClick={() => void runTill(i + 1)}>▶</button>
                 <button aria-label={`Move step ${i + 1} up`} onClick={() => move(i, -1)}>↑</button>
@@ -170,9 +184,25 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
       </table>
       </div>
       <button className="add-step" onClick={() => setSteps([...steps, emptyStep('click')])}>Add step</button>
-      <div className="row">
+      <details className="import">
+        <summary>Paste Playwright code</summary>
+        <p className="muted">Paste a Playwright script or test (JavaScript or TypeScript). Its steps are added to this test.</p>
+        <textarea aria-label="Playwright code" rows={8} spellCheck={false} placeholder={"await page.goto('/login');\nawait page.getByLabel('Email').fill('me@example.com');"} value={code} onChange={(e) => setCode(e.target.value)} />
+        <div className="row">
+          <button disabled={!code.trim()} onClick={importCode}>Convert to steps</button>
+        </div>
+        {importWarnings.length > 0 && (
+          <ul aria-label="Import warnings" className="muted">
+            {importWarnings.map((w, i) => (
+              <li key={i}>{w}</li>
+            ))}
+          </ul>
+        )}
+      </details>
+      <div className="run-bar">
+        <span className="muted">Try it before saving</span>
         <span className="spacer" />
-        <label>
+        <label className="inline">
           Step timeout (seconds)
           <input type="number" min={1} max={120} placeholder="10" value={timeoutSec === 'invalid' ? '' : timeoutSec} onChange={(e) => setTimeoutSec(e.target.validity.badInput ? 'invalid' : e.target.value)} />
         </label>
@@ -193,12 +223,12 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
       )}
       {errorList}
       <fieldset disabled={trying} className="plain">
-      <div className="row">
+      <div className="row save-bar">
+        {testId && <button className="danger" disabled={busy} onClick={() => void remove()}>Delete</button>}
+        <span className="spacer" />
+        <button onClick={onDone}>Cancel</button>
         <button disabled={busy} onClick={() => void save('draft')}>Save draft</button>
         <button className="primary" disabled={busy} onClick={() => void save('saved')}>Save</button>
-        <span className="spacer" />
-        {testId && <button className="danger" disabled={busy} onClick={() => void remove()}>Delete</button>}
-        <button onClick={onDone}>Cancel</button>
       </div>
       </fieldset>
     </section>
@@ -210,17 +240,6 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
       <aside className="panel" aria-label="Manual mode help">
         <h3>Your input</h3>
         <pre className="input">{assist.text || '(none)'}</pre>
-        {assist.elements.length > 0 && (
-          <>
-            <h3>Elements</h3>
-            <p className="muted">Click one to add a click step; change the action if needed.</p>
-            <div className="palette">
-              {assist.elements.map((el) => (
-                <button key={el} disabled={trying} onClick={() => setSteps((s) => [...s, { action: 'click', target: el }])}>{el}</button>
-              ))}
-            </div>
-          </>
-        )}
       </aside>
     </div>
   );

@@ -26,7 +26,9 @@ import {
   saveDrafts,
   saveTest,
   setMemberRole,
+  setTeamAi,
   setVariable,
+  teamAiKeySet,
   updateProject,
   watchRuns,
   watchRunSteps,
@@ -193,6 +195,23 @@ describe('AI', () => {
     const teamId = await createTeam(a.db, 'T');
     expect(await getAiBudget(a.db, teamId)).toEqual({ used: 0, limit: 0 });
     expect(await getAiBudget(b.db, teamId)).toBeNull();
+  });
+
+  it('lets an owner save a team API key and limit, never reads it back, and removing it turns AI off', async () => {
+    const owner = await newUser();
+    const member = await newUser();
+    const teamId = await createTeam(owner.db, 'T');
+    await inviteMember(owner.db, teamId, member.email);
+    await acceptInvite(member.db, teamId);
+    await expect(setTeamAi(owner.db, teamId, null, 5000)).rejects.toThrow('save an API key before setting a limit');
+    await setTeamAi(owner.db, teamId, 'sk-ant-int-test', 5000);
+    expect(await teamAiKeySet(member.db, teamId)).toBe(true);
+    expect(await getAiBudget(member.db, teamId)).toEqual({ used: 0, limit: 5000 });
+    await expect(setTeamAi(member.db, teamId, 'sk-ant-other', 1)).rejects.toThrow('only team owners');
+    expect((await member.db.rpc('team_ai_key', { p_team: teamId })).error).not.toBeNull();
+    await setTeamAi(owner.db, teamId, '', 0);
+    expect(await teamAiKeySet(owner.db, teamId)).toBe(false);
+    expect(await getAiBudget(owner.db, teamId)).toEqual({ used: 0, limit: 0 });
   });
 
   it('gets BUDGET_EXCEEDED from the real function when AI is not enabled (no Claude call)', async () => {

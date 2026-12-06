@@ -3,9 +3,9 @@ import { ROLE_TO_WORD } from '@e2e-studio/steps';
 import { InputSchema, SYSTEM_PROMPT, buildPrompt } from './prompt.ts';
 
 Deno.test('buildPrompt carries base URL, input type and the text as data', () => {
-  const p = buildPrompt({ kind: 'crawl', text: '- button "Login"', baseUrl: 'http://localhost:3000/' });
+  const p = buildPrompt({ kind: 'doc', text: '- button "Login"', baseUrl: 'http://localhost:3000/' });
   assert(p.includes('Base URL: http://localhost:3000/'));
-  assert(p.includes('Accessibility snapshot'));
+  assert(p.includes('Requirements document'));
   assert(p.includes('<input>\n- button "Login"\n</input>'));
 });
 

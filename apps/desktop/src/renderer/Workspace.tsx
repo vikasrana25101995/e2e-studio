@@ -17,6 +17,7 @@ import { ProjectView } from './ProjectView.tsx';
 import { sendQueued } from './runFlow.ts';
 import { db } from './supabase.ts';
 import { TeamPanel } from './TeamPanel.tsx';
+import { getTheme, setTheme, type Theme } from './theme.ts';
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -43,6 +44,7 @@ export function Workspace({ email, userId }: { email: string; userId: string }) 
   const [error, setError] = useState<string | null>(null);
   const [showTeam, setShowTeam] = useState(false);
   const online = useOnline();
+  const [theme, setThemeState] = useState<Theme>(getTheme);
   // Spec §7: queued run results go up on start and whenever the app is back online.
   useEffect(() => {
     if (online) void appOutbox().flush(sendQueued(db)).catch(() => {});
@@ -114,6 +116,7 @@ export function Workspace({ email, userId }: { email: string; userId: string }) 
             {teamId && (
               <NewProject
                 teamId={teamId}
+                first={projects.length === 0}
                 onCreated={(p) => {
                   setProjects((ps) => [...ps, p]);
                   setProjectId(p.id);
@@ -125,6 +128,21 @@ export function Workspace({ email, userId }: { email: string; userId: string }) 
         )}
         <div className="account">
           {team && <button className={showTeam ? 'active' : ''} onClick={() => setShowTeam((s) => !s)}>Team settings</button>}
+          <label>
+            Theme
+            <select
+              value={theme}
+              onChange={(e) => {
+                const t = e.target.value as Theme;
+                setTheme(t);
+                setThemeState(t);
+              }}
+            >
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
           <span className="who">{email}</span>
           <button onClick={() => void db.auth.signOut({ scope: 'local' })}>Sign out</button>
         </div>
@@ -200,7 +218,8 @@ function CreateTeam({ onCreated, onError }: { onCreated: (id: string) => void; o
   );
 }
 
-function NewProject(props: { teamId: string; onCreated: (p: Project) => void; onError: (m: string | null) => void }) {
+function NewProject(props: { teamId: string; first: boolean; onCreated: (p: Project) => void; onError: (m: string | null) => void }) {
+  const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   async function submit(e: FormEvent) {
@@ -210,12 +229,19 @@ function NewProject(props: { teamId: string; onCreated: (p: Project) => void; on
       props.onCreated(await createProject(db, props.teamId, name.trim(), baseUrl.trim()));
       setName('');
       setBaseUrl('');
+      setOpen(false);
     } catch (err) {
       props.onError(messageOf(err));
     }
   }
+  if (!open && !props.first)
+    return (
+      <button className="new-project" onClick={() => setOpen(true)}>
+        <span aria-hidden="true">+</span> New project
+      </button>
+    );
   return (
-    <form className="stack" onSubmit={submit}>
+    <form className="stack new-project-form" onSubmit={submit}>
       <label>
         Project name
         <input required value={name} onChange={(e) => setName(e.target.value)} />
@@ -224,7 +250,10 @@ function NewProject(props: { teamId: string; onCreated: (p: Project) => void; on
         Base URL
         <input required placeholder="http://localhost:3000" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
       </label>
-      <button type="submit" className="primary">Add project</button>
+      <div className="row">
+        <button type="submit" className="primary">Add project</button>
+        {!props.first && <button type="button" onClick={() => setOpen(false)}>Cancel</button>}
+      </div>
     </form>
   );
 }

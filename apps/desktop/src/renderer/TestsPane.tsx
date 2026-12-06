@@ -114,7 +114,7 @@ export function TestsPane({ project }: { project: Project }) {
         </div>
         {error && <p role="alert" className="error">{error}</p>}
         {tests.length === 0 ? (
-          <p className="panel muted">No tests yet. Create one by hand, record one, or generate some with AI.</p>
+          <p className="panel muted">No tests yet. Create one by hand or generate some with AI.</p>
         ) : (
           <div className="table-card" style={{ overflowX: 'auto' }}>
           <table>

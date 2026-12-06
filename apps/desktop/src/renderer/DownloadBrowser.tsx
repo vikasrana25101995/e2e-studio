@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { NO_BROWSER } from '@e2e-studio/steps';
 
-/** Spec §7: shown wherever a run, crawl or recording failed because no browser could start. */
+/** Spec §7: shown wherever a run failed because no browser could start. */
 export function DownloadBrowser({ error }: { error?: string | null }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);

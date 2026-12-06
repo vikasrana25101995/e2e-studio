@@ -1,15 +1,13 @@
 import { rmSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, ipcMain, safeStorage, session, type IpcMainInvokeEvent } from 'electron';
-import { createCrawlHost } from './crawl.ts';
 import { createBrowserHost } from './browser.ts';
-import { createRecordHost } from './record.ts';
 import { createRunHost } from './runs.ts';
 import { createSecretStore } from './secrets.ts';
 
 if (!app.isPackaged && process.env.E2E_USER_DATA) app.setPath('userData', process.env.E2E_USER_DATA);
-// Packaged: browsers live in userData, shared by runs, codegen and "Download browser" (forks inherit process.env).
+// Packaged: browsers live in userData, shared by runs and "Download browser" (forks inherit process.env).
 if (app.isPackaged) process.env.PLAYWRIGHT_BROWSERS_PATH ??= join(app.getPath('userData'), 'browsers');
 // One window per user profile: a second launch focuses the first instead of racing it for secrets.json / auth.json.
 const gotLock = app.requestSingleInstanceLock();
@@ -100,15 +98,7 @@ app.whenReady().then(() => {
     runsDir: join(app.getPath('userData'), 'runs'),
     getSecrets: (projectId) => secrets.get(projectId),
   });
-  const crawler = createCrawlHost({ runnerPath: join(__dirname, 'runner.cjs') });
-  // playwright's package exports do not expose cli.js; resolve it next to its package.json.
-  const playwrightCli = () => join(dirname(require.resolve('playwright/package.json')), 'cli.js');
   const browsers = createBrowserHost({ entryPath: join(__dirname, 'install-browser.cjs') });
-  const recorder = createRecordHost({
-    cliPath: playwrightCli,
-    tmpDir: app.getPath('temp'),
-    fixture: !app.isPackaged ? process.env.E2E_RECORD_FIXTURE : undefined,
-  });
 
   // Renderer may list names, set and remove; it can never read a secret value back.
   handle('secrets:list', (_e, projectId) => secrets.list(projectId as string));
@@ -132,9 +122,7 @@ app.whenReady().then(() => {
     recover(run, run);
   });
   handle('runs:start', (e, req) => runs.start(e.sender, req));
-  handle('crawl:start', (_e, req) => crawler.crawl(req));
   handle('browser:install', () => browsers.install());
-  handle('record:start', (_e, req) => recorder.record(req));
   createWindow();
 });
 app.on('window-all-closed', () => app.quit());

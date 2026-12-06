@@ -7,7 +7,7 @@ Status: Approved design, pending spec review
 
 A desktop app for teams to create and run end-to-end tests for **web apps**.
 
-1. **AI test creation** — Claude generates test cases from a description, a crawled URL, recorded clicks, or a requirements doc.
+1. **AI test creation** — Claude generates test cases from a description or a requirements doc. (Page crawl and click recording were removed on 2026-12-06.)
 2. **Manual test creation** — when the AI token budget is used up (or AI is unavailable), users build the same tests by hand with no loss of capability.
 3. **Run tests in the app** — tests run locally in a real browser with live per-step results, screenshots on failure, and run history.
 
@@ -22,7 +22,7 @@ Mobile apps, API-only testing, parallel runs, AI auto-fix of failing tests, sche
 | App shell | Electron | Ships Node, so Playwright/Supabase/TS run natively. Installable for non-technical QA. |
 | UI | React + Vite (renderer) | Next.js inside Electron is awkward; Vite is simpler. |
 | Language | TypeScript everywhere | Playwright's first-class language. Rust/Tauri rejected: no official Playwright, Supabase, or Claude SDK; would need a Node sidecar anyway. |
-| Browser automation | Playwright (Chromium) | Auto-wait, role/label locators, `codegen` recorder, `ariaSnapshot`. |
+| Browser automation | Playwright (Chromium) | Auto-wait, role/label locators. |
 | Data / auth / files | Supabase (Postgres + RLS, Auth, Storage, Realtime) | Shared team test library, logins, failure screenshots, live run progress. |
 | AI | Claude via `@anthropic-ai/sdk`, called only from a Supabase Edge Function | API key never ships in the desktop app; team-wide token budget enforced server-side. |
 | Tests | Vitest, `supabase test db` | |
@@ -32,7 +32,7 @@ Mobile apps, API-only testing, parallel runs, AI auto-fix of failing tests, sche
 ```
 Electron app (.dmg / .exe)
  ├─ Renderer (React + Vite) ...... UI: projects, step editor, AI generator, runs
- ├─ Preload ...................... narrow API: runTest, startRecord, crawl, secrets, browser install
+ ├─ Preload ...................... narrow API: runTest, secrets, browser install
  ├─ Main process ................. Supabase session, spawns runner, secret storage
  └─ utilityProcess: runner ....... Playwright; step events → main → renderer → Supabase
 Supabase
@@ -65,11 +65,12 @@ supabase/              migrations (tables + RLS), functions/generate-tests, test
 | `team_invites` | team_id, email (lower-case), invited_by, created_at |
 | `projects` | id, team_id, name, base_url |
 | `project_variables` | project_id, key, value (non-secret only) |
-| `tests` | id, project_id, title, steps jsonb, `timeout_ms` (null = 10s default, else 1000–120000), source (`ai` \| `manual` \| `recorded`), status (`draft` \| `saved`), created_by, updated_at |
+| `tests` | id, project_id, title, steps jsonb, `timeout_ms` (null = 10s default, else 1000–120000), source (`ai` \| `manual` \| `recorded`; `recorded` only on tests saved before recording was removed), status (`draft` \| `saved`), created_by, updated_at |
 | `runs` | id, test_id, status (`queued` \| `running` \| `passed` \| `failed`), error, started_by, started_at, heartbeat_at, duration_ms |
 | `run_steps` | run_id, index, status (`passed` \| `failed` \| `skipped`), error, screenshot_path |
 | `ai_usage` | id, team_id, user_id, input_tokens, output_tokens, at |
-| `teams.monthly_token_limit` | column on `teams`, admin-only (users cannot update it), default 0 = AI not enabled; raised via SQL / service role |
+| `teams.monthly_token_limit` | column on `teams`, default 0 = AI not enabled; raised via SQL / service role, or by a team owner through `set_team_ai` only while the team has its own key |
+| `team_ai_keys` | team_id, secret_id (Supabase Vault). A team's own Anthropic key, encrypted; no client access. Owners set or remove it with `set_team_ai` (removing sets the limit to 0); members see only `team_ai_key_set`; `generate-tests` reads it with the service role (`team_ai_key`) and falls back to the server's `ANTHROPIC_API_KEY` |
 
 - A team always keeps at least one owner (trigger on `team_members`).
 - RLS on every table: a row is visible/writable only to members of its team (via `team_members`).
@@ -112,9 +113,7 @@ Input ─► context builder (local) ─► generate-tests ─► Claude ─► 
 | Input | Local work (no tokens) | Sent to AI |
 |---|---|---|
 | Plain English | — | text + base_url |
-| URL crawl | runner opens URL, `locator('body').ariaSnapshot()` | snapshot + base_url |
 | Requirements doc | paste / upload .txt or .md | doc text |
-| Recorded clicks | `playwright codegen` → parsed to steps | only if user asks AI to add assertions |
 
 Edge Function `generate-tests`:
 1. Verify JWT, resolve team.
@@ -128,29 +127,22 @@ Step 2 reads the budget through the `ai_budget` rpc (security invoker, so non-me
 
 Results are saved as `status = draft`. Nothing AI-generated is saved as `saved` without user review. Drafts support "Try run".
 
-The desktop app saves every valid generated test as a draft as soon as the function answers, and keeps any test that fails to save listed with a Retry saving button, so a paid result is never lost. The user reviews a draft in the step editor and presses Save to mark it `saved`. Crawl runs in the runner `utilityProcess` on a fresh browser (no login), on one page, and the snapshot is capped at 100,000 characters.
+The desktop app saves every valid generated test as a draft as soon as the function answers, and keeps any test that fails to save listed with a Retry saving button, so a paid result is never lost. The user reviews a draft in the step editor and presses Save to mark it `saved`.
 
 ### 6.2 Budget exhausted / AI unavailable → manual fallback
 
 On `BUDGET_EXCEEDED` or `AI_UNAVAILABLE` the UI:
 1. Shows a banner: AI unavailable, continue in manual mode.
 2. Opens the manual editor with the user's original input (description/doc) in a side panel.
-3. If a crawl was done, shows the element list (role + name) as a palette; clicking an element inserts a step.
-4. Record mode stays fully available (no AI needed).
 
 The Generate panel shows month-to-date usage vs. limit from `ai_budget`, and warns at 80%. A limit of 0 shows "AI is not enabled for this team" with the manual-mode banner, without calling the function.
 
 ### 6.3 Manual step editor
 
 - Table of steps: Action (dropdown) | Target | Value; reorder up/down; delete. Fields shown per action are derived from the Zod schema.
-- "Run till here" runs steps 1..n, and "Try run" runs all steps, of the unsaved editor contents. Both go through the same runner, headed by default. They write nothing to Supabase: there is no run row and no upload, and the failure screenshot is shown locally; the editor is locked while a try run is in progress. The editor rejects steps with a malformed `{{…}}` placeholder before saving or running; tests saved by other paths (AI drafts, recordings) are not checked.
+- "Run till here" runs steps 1..n, and "Try run" runs all steps, of the unsaved editor contents. Both go through the same runner, headed by default. They write nothing to Supabase: there is no run row and no upload, and the failure screenshot is shown locally; the editor is locked while a try run is in progress. The editor rejects steps with a malformed `{{…}}` placeholder before saving or running; tests saved by other paths (AI drafts) are not checked.
+- "Paste Playwright code": the user pastes a Playwright script or `@playwright/test` file; the parser (`packages/steps/src/codegen.ts`) maps known lines (`page.goto`, `getByRole(...).click()`, `.fill()`, `.press()`, `getByText`, `locator`, `expect(...).toBeVisible()` / `toHaveText` / `toHaveURL`) to steps, takes the title from `test('…')`, makes URLs under `base_url` relative, and lists other lines as warnings. A fill into a password-like target becomes a `{{name}}` placeholder. Nothing is sent to AI.
 - Variables panel: project variables (Supabase) and secret variables (local `safeStorage`).
-
-### 6.4 Record mode
-
-Main spawns `playwright codegen <base_url>` (JavaScript target). On close, the parser maps known patterns (`page.goto`, `getByRole(...).click()`, `.fill()`, `.press()`, `getByText`, `locator`, `expect(...).toBeVisible()` / `toHaveText` / `toHaveURL`) to steps. Unrecognised lines are listed as warnings for manual handling. Result saved as `source = recorded`, `status = draft`.
-
-Main runs Playwright's own `cli.js codegen` as a `utilityProcess`, and falls back to installed Chrome like the runner does. URLs under `base_url` become relative. A fill into a password-like target (password, passcode, passphrase, secret, token, pin, otp, key, api key, cvc, cvv, card, ssn) is saved as a `{{name}}` placeholder with a warning, never as the typed text. The codegen output file is deleted after parsing.
 
 ### 6.5 Running tests
 
@@ -185,11 +177,11 @@ UI: step events over IPC → live ✓ / ✗; teammates' Runs panels update live 
 | Storage | Screenshot upload fails | Run status unaffected; screenshot kept locally, marked "upload pending" |
 | Auth | Cross-team access | Blocked by RLS; Edge Function checks team from JWT |
 
-**Security:** Claude key only in Edge Function secrets. Secrets only in `safeStorage` (refused on Linux without a keyring). Renderer: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`; only the preload API is exposed; CSP allows only the Supabase project the app was built for. Main: single instance, every permission denied, no new windows, navigation or webviews. Packaged builds set Electron fuses (no RunAsNode, NODE_OPTIONS or --inspect; asar integrity; load only from asar).
+**Security:** Claude keys only on the server: the Edge Function secret, or a team's own key in Supabase Vault (Team settings; write-only for clients). Secrets only in `safeStorage` (refused on Linux without a keyring). Renderer: `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`; only the preload API is exposed; CSP allows only the Supabase project the app was built for. Main: single instance, every permission denied, no new windows, navigation or webviews. Packaged builds set Electron fuses (no RunAsNode, NODE_OPTIONS or --inspect; asar integrity; load only from asar).
 
 ## 8. Testing
 
-1. **Unit (Vitest):** Step schema (valid/invalid), target resolver mapping, `{{var}}` substitution + missing-var detection, codegen parser (fixture codegen output → expected steps + warnings).
+1. **Unit (Vitest):** Step schema (valid/invalid), target resolver mapping, `{{var}}` substitution + missing-var detection.
 2. **Runner integration:** local HTML fixture (login form); three tests: pass, missing target, timeout.
 3. **Edge Function:** mocked Claude responses — under budget, `BUDGET_EXCEEDED`, invalid output → retry, Anthropic error → `AI_UNAVAILABLE`.
 4. **RLS:** `supabase test db` — user in team A cannot read/write team B rows.

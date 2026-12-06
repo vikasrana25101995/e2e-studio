@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:app": "node scripts/with-supabase-env.mjs sh -c \"npm run build -w @e2e-studio/desktop && vitest run --config vitest.app.config.ts\"",
     "typecheck": "tsc -p tsconfig.json",
+    "app:dev": "node scripts/with-supabase-env.mjs npm run dev -w @e2e-studio/desktop",
     "e2e": "tsx packages/runner/src/cli.ts",
     "test:db": "supabase test db",
     "test:fn": "cd supabase/functions/generate-tests && deno test --allow-env",

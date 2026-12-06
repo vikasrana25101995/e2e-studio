@@ -16,7 +16,6 @@ let page: Page;
 let userData: string;
 let server: Server;
 let fixtureUrl: string;
-let recordFixture: string;
 const fixtures = fileURLToPath(new URL('../../../packages/runner/test/fixtures/', import.meta.url));
 
 /** A second user driven from the test, outside the app. */
@@ -39,23 +38,8 @@ beforeAll(async () => {
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
   fixtureUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   userData = await mkdtemp(join(tmpdir(), 'e2e-studio-'));
-  recordFixture = join(userData, 'recording.js');
-  writeFileSync(
-    recordFixture,
-    [
-      "const { chromium } = require('playwright');",
-      '(async () => {',
-      `  await page.goto('${fixtureUrl}/login.html');`,
-      "  await page.getByLabel('Email').fill('qa@example.com');",
-      "  await page.getByLabel('Password').fill('typed-secret-value');",
-      "  page.once('dialog', dialog => dialog.dismiss());",
-      "  await page.getByRole('button', { name: 'Login' }).click();",
-      "  await expect(page.getByRole('heading')).toContainText('Welcome');",
-      '})();',
-    ].join('\n'),
-  );
   const { E2E_RENDERER_URL: _ignored, SUPABASE_SERVICE_ROLE_KEY: _svc, ...env } = process.env;
-  app = await electron.launch({ args: [appDir], env: { ...env, E2E_USER_DATA: userData, E2E_RECORD_FIXTURE: recordFixture } as Record<string, string> });
+  app = await electron.launch({ args: [appDir], env: { ...env, E2E_USER_DATA: userData } as Record<string, string> });
   page = await app.firstWindow();
 });
 
@@ -139,6 +123,7 @@ describe('desktop app', () => {
   });
 
   it('clears a stale error once a valid project is added', async () => {
+    await page.getByRole('button', { name: 'New project' }).click();
     await page.getByLabel('Project name').fill('Bad');
     await page.getByLabel('Base URL').fill('ftp://example.com');
     await page.getByRole('button', { name: 'Add project' }).click();
@@ -215,6 +200,7 @@ describe('desktop app', () => {
   });
 
   it('runs a passing test against a real page with live per-step results', async () => {
+    await page.getByRole('button', { name: 'New project' }).click();
     await page.getByLabel('Project name').fill('Fixture');
     await page.getByLabel('Base URL').fill(fixtureUrl);
     await page.getByRole('button', { name: 'Add project' }).click();
@@ -328,23 +314,17 @@ describe('desktop app', () => {
       return route.fulfill({ status, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify(body) });
     });
 
-  it('shows AI not enabled and falls back to manual mode with the crawled elements', async () => {
+  it('shows AI not enabled and falls back to manual mode', async () => {
     await page.getByRole('button', { name: 'Generate with AI' }).click();
     const banner = page.getByRole('alert').filter({ hasText: 'AI is not enabled for this team.' });
     await banner.waitFor();
     expect(await page.getByRole('button', { name: 'Generate', exact: true }).isDisabled()).toBe(true);
+    expect(await page.getByRole('tab', { name: 'Page crawl' }).count()).toBe(0);
+    expect(await page.getByRole('tab', { name: 'Recording' }).count()).toBe(0);
 
-    await page.getByRole('tab', { name: 'Page crawl' }).click();
-    await page.getByLabel('Page path or URL').fill('login.html');
-    await page.getByRole('button', { name: 'Crawl' }).click();
-    await page.getByText(/^Found \d+ elements\.$/).waitFor({ timeout: 45_000 });
-
+    await page.getByLabel('What should be tested?').fill('Sign in with email');
     await banner.getByRole('button', { name: 'Continue manually' }).click();
-    const help = page.getByRole('complementary', { name: 'Manual mode help' });
-    await help.getByText('button "Login"').waitFor();
-    await help.getByRole('button', { name: 'Email textbox', exact: true }).click();
-    expect(await page.getByLabel('Step 2 action').inputValue()).toBe('click');
-    expect(await page.getByLabel('Step 2 target').inputValue()).toBe('Email textbox');
+    await page.getByRole('complementary', { name: 'Manual mode help' }).getByText('Sign in with email').waitFor();
     await page.getByRole('button', { name: 'Cancel' }).click();
   });
 
@@ -397,25 +377,26 @@ describe('desktop app', () => {
     }
   });
 
-  it('records a test without AI: relative URL, masked password, warnings, runnable', async () => {
-    await page.getByRole('button', { name: 'Generate with AI' }).click();
-    await page.getByRole('tab', { name: 'Recording' }).click();
-    await page.getByRole('button', { name: 'Record' }).click();
-    await page.getByRole('status').filter({ hasText: 'Saved 1 draft test(s).' }).waitFor();
-    const warnings = page.getByRole('list', { name: 'Warnings' });
-    await warnings.getByText(/\{\{password\}\}/).waitFor();
-    await warnings.getByText(/page\.once\('dialog'/).waitFor();
-    expect(await page.content()).not.toContain('typed-secret-value');
-
-    const row = page.getByRole('row', { name: /^Recorded / });
-    expect(await row.textContent()).toContain('recorded');
-    await row.getByRole('button', { name: /^Recorded / }).click();
+  it('converts pasted Playwright code into editor steps', async () => {
+    await page.getByRole('button', { name: 'New test' }).click();
+    await page.getByText('Paste Playwright code').click();
+    await page.getByLabel('Playwright code').fill([
+      "import { test, expect } from '@playwright/test';",
+      "test('Pasted login', async ({ page }) => {",
+      `  await page.goto('${fixtureUrl}/login.html');`,
+      "  await page.getByLabel('Password').fill('typed-secret-value');",
+      "  await page.mouse.wheel(0, 100);",
+      '});',
+    ].join('\n'));
+    await page.getByRole('button', { name: 'Convert to steps' }).click();
+    expect(await page.getByLabel('Title').inputValue()).toBe('Pasted login');
     expect(await page.getByLabel('Step 1 url').inputValue()).toBe('login.html');
-    expect(await page.getByLabel('Step 3 value').inputValue()).toBe('{{password}}');
+    expect(await page.getByLabel('Step 2 value').inputValue()).toBe('{{password}}');
+    expect(await page.getByLabel('Step 3 action').count()).toBe(0);
+    const warnings = page.getByRole('list', { name: 'Import warnings' });
+    await warnings.getByText(/mouse\.wheel/).waitFor();
+    await warnings.getByText(/\{\{password\}\}/).waitFor();
     await page.getByRole('button', { name: 'Cancel' }).click();
-
-    await page.getByRole('button', { name: /^Run Recorded / }).click();
-    await page.getByRole('status').filter({ hasText: 'Run passed' }).waitFor({ timeout: 45_000 });
   });
 
   const addStep = async (n: number, action: string, fields: Record<string, string>) => {
@@ -537,7 +518,7 @@ describe('desktop app', () => {
   });
 
   it('shows an offline banner and disables editing until back online', async () => {
-    const addProject = page.getByRole('button', { name: 'Add project' });
+    const addProject = page.getByRole('button', { name: 'New project' });
     await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await page.getByText('You are offline.').waitFor();
     expect(await addProject.isDisabled()).toBe(true);
