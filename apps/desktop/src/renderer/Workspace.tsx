@@ -184,7 +184,7 @@ export function Workspace({ email, userId }: { email: string; userId: string }) 
                   />
                 )}
                 <div hidden={showTeam && !!team}>
-                  {project ? <ProjectView key={project.id} project={project} onUpdated={(p) => setProjects((ps) => ps.map((x) => (x.id === p.id ? p : x)))} /> : <p className="muted">Select or create a project.</p>}
+                  {project ? <ProjectView key={project.id} project={project} others={projects.filter((p) => p.id !== project.id)} onUpdated={(p) => setProjects((ps) => ps.map((x) => (x.id === p.id ? p : x)))} /> : <p className="muted">Select or create a project.</p>}
                 </div>
               </>
             )}

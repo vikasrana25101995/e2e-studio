@@ -6,7 +6,7 @@ import { VariablesPanel } from './VariablesPanel.tsx';
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function ProjectView({ project, onUpdated }: { project: Project; onUpdated: (p: Project) => void }) {
+export function ProjectView({ project, others, onUpdated }: { project: Project; others: Project[]; onUpdated: (p: Project) => void }) {
   const [tab, setTab] = useState<'tests' | 'variables'>('tests');
   const [editing, setEditing] = useState(false);
 
@@ -48,7 +48,7 @@ export function ProjectView({ project, onUpdated }: { project: Project; onUpdate
       </section>
       {/* Both panes stay mounted so a run survives tab switches. */}
       <div hidden={tab !== 'tests'}>
-        <TestsPane project={project} />
+        <TestsPane project={project} others={others} />
       </div>
       <div hidden={tab !== 'variables'}>
         <VariablesPanel projectId={project.id} />

@@ -377,6 +377,18 @@ describe('desktop app', () => {
     }
   });
 
+  it('copies a test to another project in the team', async () => {
+    await page.getByLabel('Copy AI login to project').selectOption({ label: 'API' });
+    await page.getByRole('status').filter({ hasText: 'Copied "AI login" to API.' }).waitFor();
+    await page.getByRole('button', { name: 'API', exact: true }).click();
+    await page.getByRole('heading', { name: 'API' }).waitFor();
+    const row = page.getByRole('row', { name: /AI login/ });
+    await row.waitFor();
+    expect(await row.textContent()).toContain('ai');
+    await page.getByRole('button', { name: 'Fixture site', exact: true }).click();
+    await page.getByRole('heading', { name: 'Fixture site' }).waitFor();
+  });
+
   it('converts pasted Playwright code into editor steps', async () => {
     await page.getByRole('button', { name: 'New test' }).click();
     await page.getByText('Paste Playwright code').click();

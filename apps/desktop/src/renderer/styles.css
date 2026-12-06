@@ -220,3 +220,4 @@ details.import textarea { font: 12px/1.5 ui-monospace, Menlo, monospace; }
 details.import ul { margin: 0; padding-left: 18px; font-size: 12px; }
 /* Space between the editor's sections (title, steps, add step, paste, try run). */
 .panel > fieldset.plain { display: grid; gap: 14px; }
+.actions select.copy-to { width: 120px; min-height: 32px; font-size: 12px; }

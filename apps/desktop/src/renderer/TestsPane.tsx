@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getTest, listTests, listVariables, type Project, type TestRow, type TestSummary } from './data.ts';
+import { getTest, listTests, listVariables, saveTest, type Project, type TestRow, type TestSummary } from './data.ts';
 import { GeneratePanel, type Assist } from './GeneratePanel.tsx';
 import { runInApp, type LiveRun } from './runFlow.ts';
 import { RunsPanel } from './RunsPanel.tsx';
@@ -8,7 +8,7 @@ import { db } from './supabase.ts';
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function TestsPane({ project }: { project: Project }) {
+export function TestsPane({ project, others }: { project: Project; others: Project[] }) {
   const [tests, setTests] = useState<TestSummary[]>([]);
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -19,6 +19,7 @@ export function TestsPane({ project }: { project: Project }) {
   const [generating, setGenerating] = useState(false);
   const [assist, setAssist] = useState<Assist | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [notice, setNotice] = useState<string | null>(null);
   const unsaved = useRef(0);
   // Unsaved generated tests live only in the panel, so ask before anything unmounts it.
   const discardOk = () => unsaved.current === 0 || window.confirm('Some generated tests are not saved. Discard them?');
@@ -51,6 +52,18 @@ export function TestsPane({ project }: { project: Project }) {
       setError(messageOf(e));
     } finally {
       setRunning(false);
+    }
+  }
+
+  async function copyTo(id: string, target: Project) {
+    setError(null);
+    setNotice(null);
+    try {
+      const t = await getTest(db, id);
+      await saveTest(db, { projectId: target.id, title: t.title, steps: t.steps, status: t.status, source: t.source, timeoutMs: t.timeout_ms });
+      setNotice(`Copied "${t.title}" to ${target.name}. Check that ${target.name} has the variables it uses.`);
+    } catch (e) {
+      setError(messageOf(e));
     }
   }
 
@@ -113,6 +126,7 @@ export function TestsPane({ project }: { project: Project }) {
           <button className="primary" onClick={() => edit('new')}><span aria-hidden="true">+</span> New test</button>
         </div>
         {error && <p role="alert" className="error">{error}</p>}
+        {notice && <p role="status" className="banner info">{notice}</p>}
         {tests.length === 0 ? (
           <p className="panel muted">No tests yet. Create one by hand or generate some with AI.</p>
         ) : (
@@ -144,6 +158,22 @@ export function TestsPane({ project }: { project: Project }) {
                       />
                       <button className="icon" title="Run" aria-label={`Run ${t.title}`} disabled={running} onClick={() => void run([t.id])}>▶</button>
                       <button className="icon" title="Runs" aria-label={`Runs for ${t.title}`} onClick={() => void showRuns(t.id)}>↺</button>
+                      {others.length > 0 && (
+                        <select
+                          className="copy-to"
+                          aria-label={`Copy ${t.title} to project`}
+                          value=""
+                          onChange={(e) => {
+                            const target = others.find((p) => p.id === e.target.value);
+                            if (target) void copyTo(t.id, target);
+                          }}
+                        >
+                          <option value="" disabled>Copy to…</option>
+                          {others.map((p) => (
+                            <option key={p.id} value={p.id}>{p.name}</option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   </td>
                 </tr>
