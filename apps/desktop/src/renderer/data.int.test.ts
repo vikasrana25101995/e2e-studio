@@ -199,6 +199,16 @@ describe('test cases', () => {
     expect((await getTest(db, id)).group_name).toBeNull();
   });
 
+  it('stores test variables, and keeps them when an update leaves them out', async () => {
+    const { db, projectId } = await project();
+    const id = await saveTest(db, { projectId, title: 'V', steps: [{ action: 'goto', url: 'a' }], status: 'draft' });
+    expect((await getTest(db, id)).variables).toEqual({});
+    await saveTest(db, { id, projectId, title: 'V', steps: [{ action: 'goto', url: 'a' }], status: 'saved', variables: { searchText: 'inbox' } });
+    expect((await getTest(db, id)).variables).toEqual({ searchText: 'inbox' });
+    await saveTest(db, { id, projectId, title: 'V2', steps: [{ action: 'goto', url: 'a' }], status: 'saved' });
+    expect((await getTest(db, id)).variables).toEqual({ searchText: 'inbox' });
+  });
+
   it('deletes a finished run with its steps but refuses a running one', async () => {
     const { db, projectId } = await project();
     const testId = await saveTest(db, { projectId, title: 'R', steps: [{ action: 'goto', url: 'a' }], status: 'saved' });

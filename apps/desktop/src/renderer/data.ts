@@ -89,7 +89,7 @@ export interface TestSummary {
   tags: string[];
   group_name: string | null;
 }
-export interface TestRow extends TestSummary { project_id: string; steps: Step[]; timeout_ms: number | null }
+export interface TestRow extends TestSummary { project_id: string; steps: Step[]; timeout_ms: number | null; variables: Record<string, string> }
 export interface SaveTestInput {
   id?: string;
   projectId: string;
@@ -106,6 +106,8 @@ export interface SaveTestInput {
   tags?: string[];
   /** The one group the test is listed under; null = ungrouped. Left out on update = unchanged. */
   group?: string | null;
+  /** This test's own variables, over the project's. Left out on update = unchanged. */
+  variables?: Record<string, string>;
 }
 
 export const listTests = (db: SupabaseClient, projectId: string) =>
@@ -114,17 +116,17 @@ export const listTests = (db: SupabaseClient, projectId: string) =>
   );
 
 export const getTest = (db: SupabaseClient, id: string) =>
-  q<TestRow>(db.from('tests').select('id, project_id, title, status, source, updated_at, description, tags, group_name, steps, timeout_ms').eq('id', id).single());
+  q<TestRow>(db.from('tests').select('id, project_id, title, status, source, updated_at, description, tags, group_name, steps, timeout_ms, variables').eq('id', id).single());
 
 export async function saveTest(db: SupabaseClient, input: SaveTestInput): Promise<string> {
   const test = TestCaseSchema.parse({ title: input.title, steps: input.steps });
   if (input.id) {
-    await q(db.from('tests').update({ title: test.title, steps: test.steps, status: input.status, ...(input.timeoutMs !== undefined && { timeout_ms: input.timeoutMs }), ...(input.description !== undefined && { description: input.description }), ...(input.tags !== undefined && { tags: input.tags }), ...(input.group !== undefined && { group_name: input.group }) }).eq('id', input.id).select('id').single());
+    await q(db.from('tests').update({ title: test.title, steps: test.steps, status: input.status, ...(input.timeoutMs !== undefined && { timeout_ms: input.timeoutMs }), ...(input.description !== undefined && { description: input.description }), ...(input.tags !== undefined && { tags: input.tags }), ...(input.group !== undefined && { group_name: input.group }), ...(input.variables !== undefined && { variables: input.variables }) }).eq('id', input.id).select('id').single());
     return input.id;
   }
   const row = await q<{ id: string }>(
     db.from('tests')
-      .insert({ project_id: input.projectId, title: test.title, steps: test.steps, status: input.status, source: input.source ?? 'manual', timeout_ms: input.timeoutMs ?? null, description: input.description ?? null, tags: input.tags ?? [], group_name: input.group ?? null })
+      .insert({ project_id: input.projectId, title: test.title, steps: test.steps, status: input.status, source: input.source ?? 'manual', timeout_ms: input.timeoutMs ?? null, description: input.description ?? null, tags: input.tags ?? [], group_name: input.group ?? null, variables: input.variables ?? {} })
       .select('id')
       .single(),
   );

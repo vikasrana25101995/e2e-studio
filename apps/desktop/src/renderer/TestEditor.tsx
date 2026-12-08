@@ -3,7 +3,7 @@ import { parseCodegen, toPlaywright, type Step } from '@e2e-studio/steps';
 import { deleteTest, getTest, listVariables, saveTest, type Project } from './data.ts';
 import type { Assist } from './GeneratePanel.tsx';
 import { tryRun, type LiveRun } from './runFlow.ts';
-import { ACTIONS, changeAction, emptyStep, fieldsFor, parseGroup, parseTags, parseTimeout, setField, validateSteps, type Action } from './stepForm.ts';
+import { ACTIONS, changeAction, emptyStep, fieldsFor, formatTestVars, parseGroup, parseTags, parseTestVars, parseTimeout, setField, validateSteps, type Action } from './stepForm.ts';
 import { DownloadBrowser } from './DownloadBrowser.tsx';
 import { db } from './supabase.ts';
 
@@ -16,6 +16,7 @@ export function TestEditor({ project, testId, assist, groups = [], onDone }: { p
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState('');
   const [group, setGroup] = useState('');
+  const [testVars, setTestVars] = useState('');
   const [steps, setSteps] = useState<Step[]>([emptyStep('goto')]);
   const [errors, setErrors] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(testId === null);
@@ -38,6 +39,7 @@ export function TestEditor({ project, testId, assist, groups = [], onDone }: { p
         setDescription(t.description ?? '');
         setTags(t.tags.join(', '));
         setGroup(t.group_name ?? '');
+        setTestVars(formatTestVars(t.variables));
         setSteps(t.steps);
         setTimeoutSec(t.timeout_ms == null ? '' : String(t.timeout_ms / 1000));
         setLoaded(true);
@@ -70,11 +72,12 @@ export function TestEditor({ project, testId, assist, groups = [], onDone }: { p
     if (busy || trying) return;
     const v = validateSteps(title, steps);
     const t = parseTimeout(timeoutSec);
-    const errs = [...(v.ok ? [] : v.errors), ...(t.ok ? [] : [t.error])];
-    if (!v.ok || !t.ok) return setErrors(errs);
+    const tv = parseTestVars(testVars);
+    const errs = [...(v.ok ? [] : v.errors), ...(t.ok ? [] : [t.error]), ...(tv.ok ? [] : [tv.error])];
+    if (!v.ok || !t.ok || !tv.ok) return setErrors(errs);
     setBusy(true);
     try {
-      await saveTest(db, { id: testId ?? undefined, projectId: project.id, title: v.test.title, steps: v.test.steps, status, timeoutMs: t.ms, description: description.trim() || null, tags: parseTags(tags), group: parseGroup(group) });
+      await saveTest(db, { id: testId ?? undefined, projectId: project.id, title: v.test.title, steps: v.test.steps, status, timeoutMs: t.ms, description: description.trim() || null, tags: parseTags(tags), group: parseGroup(group), variables: tv.vars });
       onDone();
     } catch (e) {
       setErrors([messageOf(e)]);
@@ -87,11 +90,13 @@ export function TestEditor({ project, testId, assist, groups = [], onDone }: { p
     if (trying) return;
     const v = validateSteps(title.trim() || 'Try run', steps.slice(0, n));
     const t = parseTimeout(timeoutSec);
-    if (!v.ok || !t.ok) return setErrors([...(v.ok ? [] : v.errors), ...(t.ok ? [] : [t.error])]);
+    const tv = parseTestVars(testVars);
+    if (!v.ok || !t.ok || !tv.ok) return setErrors([...(v.ok ? [] : v.errors), ...(t.ok ? [] : [t.error]), ...(tv.ok ? [] : [tv.error])]);
     setErrors([]);
     setTrying(true);
     try {
-      const vars = Object.fromEntries((await listVariables(db, project.id)).map((x) => [x.key, x.value]));
+      // Unsaved edits to this test's variables count, over the project's.
+      const vars = { ...Object.fromEntries((await listVariables(db, project.id)).map((x) => [x.key, x.value])), ...tv.vars };
       await tryRun(window.e2e.runs, { project, title: v.test.title, steps: v.test.steps, vars, headed, timeoutMs: t.ms ?? undefined, onUpdate: setTrial });
     } catch (e) {
       setErrors([messageOf(e)]);
@@ -150,6 +155,18 @@ export function TestEditor({ project, testId, assist, groups = [], onDone }: { p
         Group
         <input list="test-groups" maxLength={60} placeholder="One group for the tests list, e.g. Communication (optional)" value={group} onChange={(e) => setGroup(e.target.value)} />
         <datalist id="test-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+      </label>
+      <label>
+        Test variables
+        <textarea
+          rows={3}
+          spellCheck={false}
+          className="mono"
+          placeholder={'One per line, e.g.\nsearchText=interview\nUsed as {{searchText}}. Overrides a project variable with the same name, for this test only.'}
+          value={testVars}
+          onChange={(e) => setTestVars(e.target.value)}
+        />
+        <span className="muted">Shared with your team like project variables: put passwords and tokens under Secrets on the Variables tab instead.</span>
       </label>
       <div className="table-card" style={{ overflowX: 'auto' }}>
       <table className="editor-table">

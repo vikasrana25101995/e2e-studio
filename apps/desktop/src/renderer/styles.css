@@ -255,3 +255,4 @@ details.import pre.code { margin: 0; max-height: 360px; overflow: auto; white-sp
 .test-group > summary { cursor: pointer; display: flex; align-items: baseline; gap: 8px; padding: 6px 2px; font-weight: 600; }
 .test-group > summary .muted { font-weight: 400; font-size: 12px; }
 .test-group[open] > summary { margin-bottom: 6px; }
+textarea.mono { font: 12px/1.5 ui-monospace, Menlo, monospace; }
