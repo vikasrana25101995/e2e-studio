@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTags, parseGroup, groupTests, parseTimeout, setField, validateSteps } from './stepForm.ts';
+import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTags, parseGroup, groupTests, parseTestVars, formatTestVars, parseTimeout, setField, validateSteps } from './stepForm.ts';
 
 describe('stepForm', () => {
   it('derives the action list from the schema', () => {
@@ -107,5 +107,21 @@ describe('groupTests', () => {
   });
   it('returns nothing for no tests', () => {
     expect(groupTests([])).toEqual([]);
+  });
+});
+
+describe('parseTestVars', () => {
+  it('reads key=value lines, trims keys, keeps values as typed after the first =', () => {
+    expect(parseTestVars('')).toEqual({ ok: true, vars: {} });
+    expect(parseTestVars(' searchText = inbox \n\nurl=a=b\n')).toEqual({ ok: true, vars: { searchText: ' inbox ', url: 'a=b' } });
+  });
+  it('rejects lines without =, bad keys and repeated keys', () => {
+    expect(parseTestVars('justtext')).toEqual({ ok: false, error: 'Line 1: expected key=value' });
+    expect(parseTestVars('bad key=x')).toEqual({ ok: false, error: 'Line 1: "bad key" can only use letters, digits, _ . -' });
+    expect(parseTestVars('a=1\na=2')).toEqual({ ok: false, error: 'Line 2: "a" is set twice' });
+  });
+  it('round-trips through formatTestVars', () => {
+    const vars = { a: '1', 'b.c': 'x=y' };
+    expect(parseTestVars(formatTestVars(vars))).toEqual({ ok: true, vars });
   });
 });

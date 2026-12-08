@@ -48,7 +48,8 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
         const test = await getTest(db, id);
         setSelected(test);
         setLive(null);
-        await runInApp(db, window.e2e.runs, { project, test, vars, headed, onUpdate: setLive });
+        // A test's own variables win over the project's (local secrets still win over both, in main).
+        await runInApp(db, window.e2e.runs, { project, test, vars: { ...vars, ...test.variables }, headed, onUpdate: setLive });
       }
     } catch (e) {
       setError(messageOf(e));
@@ -62,7 +63,7 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
     setNotice(null);
     try {
       const t = await getTest(db, id);
-      await saveTest(db, { projectId: target.id, title: t.title, steps: t.steps, status: t.status, source: t.source, timeoutMs: t.timeout_ms, description: t.description, tags: t.tags, group: t.group_name });
+      await saveTest(db, { projectId: target.id, title: t.title, steps: t.steps, status: t.status, source: t.source, timeoutMs: t.timeout_ms, description: t.description, tags: t.tags, group: t.group_name, variables: t.variables });
       setNotice(`Copied "${t.title}" to ${target.name}. Check that ${target.name} has the variables it uses.`);
     } catch (e) {
       setError(messageOf(e));

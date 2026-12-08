@@ -73,6 +73,27 @@ export function parseTags(raw: string): string[] {
     .slice(0, 20);
 }
 
+/** Same rule as project_variables.key. */
+const VAR_KEY = /^[A-Za-z0-9_.-]+$/;
+
+/** One `key=value` per line (blank lines skipped); the value is everything after the first `=`, kept as typed. */
+export function parseTestVars(raw: string): { ok: true; vars: Record<string, string> } | { ok: false; error: string } {
+  const vars: Record<string, string> = {};
+  const lines = raw.split('\n');
+  for (const [i, line] of lines.entries()) {
+    if (!line.trim()) continue;
+    const eq = line.indexOf('=');
+    if (eq < 0) return { ok: false, error: `Line ${i + 1}: expected key=value` };
+    const key = line.slice(0, eq).trim();
+    if (!VAR_KEY.test(key)) return { ok: false, error: `Line ${i + 1}: "${key}" can only use letters, digits, _ . -` };
+    if (key in vars) return { ok: false, error: `Line ${i + 1}: "${key}" is set twice` };
+    vars[key] = line.slice(eq + 1);
+  }
+  return { ok: true, vars };
+}
+
+export const formatTestVars = (vars: Record<string, string>) => Object.entries(vars).map(([k, v]) => `${k}=${v}`).join('\n');
+
 /** A test's one group: trimmed, blank = none, at most 60 chars (the column's check). */
 export function parseGroup(raw: string): string | null {
   return raw.trim().slice(0, 60) || null;
