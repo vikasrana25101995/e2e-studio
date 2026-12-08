@@ -200,6 +200,7 @@ form.row label { flex: 0 1 320px; }
 .sidebar button.new-project { justify-content: flex-start; border-style: dashed; color: #a5b4fc; }
 .sidebar .new-project-form { padding: 12px; border: 1px solid var(--side-line); border-radius: var(--radius); background: #0b1328; }
 .sidebar .new-project-form .row > * { flex: 1; }
+.test-desc { margin: 2px 0 0; font-size: 12px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .title-field input { font-size: 18px; font-weight: 700; min-height: 44px; }
 .editor-table th.num { width: 44px; }
 .editor-table th.action { width: 160px; }

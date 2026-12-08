@@ -162,6 +162,17 @@ describe('test cases', () => {
     await saveTest(db, { id, projectId, title: 'T3', steps: [{ action: 'goto', url: 'a' }], status: 'saved', timeoutMs: null });
     expect((await getTest(db, id)).timeout_ms).toBeNull();
   });
+
+  it('stores a description, lists it, and keeps it when an update leaves it out', async () => {
+    const { db, projectId } = await project();
+    const id = await saveTest(db, { projectId, title: 'D', steps: [{ action: 'goto', url: 'a' }], status: 'draft', description: 'Checks the dashboard' });
+    expect((await getTest(db, id)).description).toBe('Checks the dashboard');
+    expect((await listTests(db, projectId))[0].description).toBe('Checks the dashboard');
+    await saveTest(db, { id, projectId, title: 'D2', steps: [{ action: 'goto', url: 'a' }], status: 'saved' });
+    expect((await getTest(db, id)).description).toBe('Checks the dashboard');
+    await saveTest(db, { id, projectId, title: 'D3', steps: [{ action: 'goto', url: 'a' }], status: 'saved', description: null });
+    expect((await getTest(db, id)).description).toBeNull();
+  });
 });
 
 describe('project variables', () => {
