@@ -60,7 +60,7 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
     setNotice(null);
     try {
       const t = await getTest(db, id);
-      await saveTest(db, { projectId: target.id, title: t.title, steps: t.steps, status: t.status, source: t.source, timeoutMs: t.timeout_ms });
+      await saveTest(db, { projectId: target.id, title: t.title, steps: t.steps, status: t.status, source: t.source, timeoutMs: t.timeout_ms, description: t.description });
       setNotice(`Copied "${t.title}" to ${target.name}. Check that ${target.name} has the variables it uses.`);
     } catch (e) {
       setError(messageOf(e));
@@ -138,7 +138,10 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
             <tbody>
               {tests.map((t) => (
                 <tr key={t.id}>
-                  <td><button className="link" onClick={() => edit(t.id)}>{t.title}</button></td>
+                  <td>
+                    <button className="link" onClick={() => edit(t.id)}>{t.title}</button>
+                    {t.description && <p className="muted test-desc" title={t.description}>{t.description}</p>}
+                  </td>
                   <td><span className={`badge ${t.status}`}>{t.status}</span></td>
                   <td><span className={`badge ${t.source}`}>{t.source}</span></td>
                   <td>

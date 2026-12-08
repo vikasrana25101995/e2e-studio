@@ -13,6 +13,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export function TestEditor({ project, testId, assist, onDone }: { project: Project; testId: string | null; assist: Assist | null; onDone: () => void }) {
   const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
   const [steps, setSteps] = useState<Step[]>([emptyStep('goto')]);
   const [errors, setErrors] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(testId === null);
@@ -32,6 +33,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
     getTest(db, testId)
       .then((t) => {
         setTitle(t.title);
+        setDescription(t.description ?? '');
         setSteps(t.steps);
         setTimeoutSec(t.timeout_ms == null ? '' : String(t.timeout_ms / 1000));
         setLoaded(true);
@@ -68,7 +70,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
     if (!v.ok || !t.ok) return setErrors(errs);
     setBusy(true);
     try {
-      await saveTest(db, { id: testId ?? undefined, projectId: project.id, title: v.test.title, steps: v.test.steps, status, timeoutMs: t.ms });
+      await saveTest(db, { id: testId ?? undefined, projectId: project.id, title: v.test.title, steps: v.test.steps, status, timeoutMs: t.ms, description: description.trim() || null });
       onDone();
     } catch (e) {
       setErrors([messageOf(e)]);
@@ -131,6 +133,10 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
       <label className="title-field">
         Title
         <input placeholder="e.g. User can sign in" value={title} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      <label>
+        Description
+        <textarea rows={3} maxLength={2000} placeholder="What this test checks (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
       </label>
       <div className="table-card" style={{ overflowX: 'auto' }}>
       <table className="editor-table">

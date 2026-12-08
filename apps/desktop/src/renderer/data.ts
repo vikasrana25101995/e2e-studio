@@ -85,6 +85,7 @@ export interface TestSummary {
   status: 'draft' | 'saved';
   source: 'ai' | 'manual' | 'recorded';
   updated_at: string;
+  description: string | null;
 }
 export interface TestRow extends TestSummary { project_id: string; steps: Step[]; timeout_ms: number | null }
 export interface SaveTestInput {
@@ -97,25 +98,27 @@ export interface SaveTestInput {
   source?: TestSummary['source'];
   /** Step timeout in ms; null = default. Left out on update = unchanged. */
   timeoutMs?: number | null;
+  /** What the test checks; null = none. Left out on update = unchanged. */
+  description?: string | null;
 }
 
 export const listTests = (db: SupabaseClient, projectId: string) =>
   q<TestSummary[]>(
-    db.from('tests').select('id, title, status, source, updated_at').eq('project_id', projectId).order('updated_at', { ascending: false }),
+    db.from('tests').select('id, title, status, source, updated_at, description').eq('project_id', projectId).order('updated_at', { ascending: false }),
   );
 
 export const getTest = (db: SupabaseClient, id: string) =>
-  q<TestRow>(db.from('tests').select('id, project_id, title, status, source, updated_at, steps, timeout_ms').eq('id', id).single());
+  q<TestRow>(db.from('tests').select('id, project_id, title, status, source, updated_at, description, steps, timeout_ms').eq('id', id).single());
 
 export async function saveTest(db: SupabaseClient, input: SaveTestInput): Promise<string> {
   const test = TestCaseSchema.parse({ title: input.title, steps: input.steps });
   if (input.id) {
-    await q(db.from('tests').update({ title: test.title, steps: test.steps, status: input.status, ...(input.timeoutMs !== undefined && { timeout_ms: input.timeoutMs }) }).eq('id', input.id).select('id').single());
+    await q(db.from('tests').update({ title: test.title, steps: test.steps, status: input.status, ...(input.timeoutMs !== undefined && { timeout_ms: input.timeoutMs }), ...(input.description !== undefined && { description: input.description }) }).eq('id', input.id).select('id').single());
     return input.id;
   }
   const row = await q<{ id: string }>(
     db.from('tests')
-      .insert({ project_id: input.projectId, title: test.title, steps: test.steps, status: input.status, source: input.source ?? 'manual', timeout_ms: input.timeoutMs ?? null })
+      .insert({ project_id: input.projectId, title: test.title, steps: test.steps, status: input.status, source: input.source ?? 'manual', timeout_ms: input.timeoutMs ?? null, description: input.description ?? null })
       .select('id')
       .single(),
   );
