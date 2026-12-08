@@ -150,7 +150,13 @@ main section, aside { display: grid; gap: 14px; align-content: start; }
 /* Keep each row's badges and actions on the title line when its description opens. */
 .tests-table td { vertical-align: top; }
 .with-aside { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
-@media (max-width: 1100px) { .with-runs, .with-aside { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .with-aside { grid-template-columns: 1fr; } }
+/* The tests table needs ~640px beside the 420px runs panel; below that, the panel goes under the list. */
+@media (max-width: 1400px) { .with-runs { grid-template-columns: 1fr; } }
+/* Title wraps, close button stays top-right. */
+.panel-head { display: flex; align-items: flex-start; gap: 8px; }
+.panel-head h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.panel-head button { flex-shrink: 0; }
 .test-title { display: grid; gap: 2px; }
 .actions { display: flex; gap: 6px; justify-content: flex-end; }
 
