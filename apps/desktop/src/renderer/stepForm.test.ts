@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTags, parseGroup, groupTests, parseTestVars, formatTestVars, parseTimeout, setField, validateSteps } from './stepForm.ts';
+import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTags, parseGroup, groupTests, parseTestVars, formatTestVars, parseTestJson, parseTimeout, setField, validateSteps } from './stepForm.ts';
 
 describe('stepForm', () => {
   it('derives the action list from the schema', () => {
@@ -123,5 +123,23 @@ describe('parseTestVars', () => {
   it('round-trips through formatTestVars', () => {
     const vars = { a: '1', 'b.c': 'x=y' };
     expect(parseTestVars(formatTestVars(vars))).toEqual({ ok: true, vars });
+  });
+});
+
+describe('parseTestJson', () => {
+  it('fills only the keys given', () => {
+    expect(parseTestJson('{"title":"T","tags":["a","b"],"group":"G","variables":{"q":"x=1"},"code":["l1","l2"]}')).toEqual({
+      ok: true,
+      fields: { title: 'T', tags: 'a, b', group: 'G', testVars: 'q=x=1', code: 'l1\nl2' },
+    });
+    expect(parseTestJson('{"description":"d","tags":"a, b","code":"c"}')).toEqual({ ok: true, fields: { description: 'd', tags: 'a, b', code: 'c' } });
+  });
+  it('rejects bad JSON and bad shapes', () => {
+    expect(parseTestJson('{nope').ok).toBe(false);
+    expect(parseTestJson('[]')).toEqual({ ok: false, error: 'JSON must be an object like { "title": … }' });
+    expect(parseTestJson('{"groups":"x"}')).toMatchObject({ ok: false, error: expect.stringContaining('Unknown JSON key: groups') });
+    expect(parseTestJson('{"title":1}')).toEqual({ ok: false, error: '"title" must be a string' });
+    expect(parseTestJson('{"variables":{"a":1}}').ok).toBe(false);
+    expect(parseTestJson('{"variables":{"bad key":"x"}}')).toEqual({ ok: false, error: '"variables": "bad key" can only use letters, digits, _ . -' });
   });
 });
