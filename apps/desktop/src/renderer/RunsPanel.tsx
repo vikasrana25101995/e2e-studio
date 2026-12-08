@@ -11,7 +11,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 type ShownStep = RunStepRow & { uploadFailed?: boolean; screenshotUrl?: string };
 
-export function RunsPanel({ test, live }: { test: TestRow; live: LiveRun | null }) {
+export function RunsPanel({ test, live, onClose }: { test: TestRow; live: LiveRun | null; onClose: () => void }) {
   const [runs, setRuns] = useState<RunRow[]>([]);
   const [openRun, setOpenRun] = useState<string | null>(null);
   const [openSteps, setOpenSteps] = useState<RunStepRow[]>([]);
@@ -68,7 +68,11 @@ export function RunsPanel({ test, live }: { test: TestRow; live: LiveRun | null 
 
   return (
     <section className="panel" aria-label={`Runs for ${test.title}`}>
-      <h2>Runs · {test.title}</h2>
+      <div className="toolbar">
+        <h2>Runs · {test.title}</h2>
+        <span className="spacer" />
+        <button className="icon" title="Close" aria-label="Close runs" onClick={onClose}>✕</button>
+      </div>
       {test.description && <Description text={test.description} />}
       {error && <p role="alert" className="error">{error}</p>}
       {live && (

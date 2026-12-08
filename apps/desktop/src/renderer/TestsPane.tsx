@@ -213,7 +213,7 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
           )
         )}
       </section>
-      {selected && <RunsPanel key={selected.id} test={selected} live={live} />}
+      {selected && <RunsPanel key={selected.id} test={selected} live={live} onClose={() => { setSelected(null); setLive(null); }} />}
       </div>
     </>
   );
