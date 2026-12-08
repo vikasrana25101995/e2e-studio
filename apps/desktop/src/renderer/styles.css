@@ -251,3 +251,7 @@ details.import pre.code { margin: 0; max-height: 360px; overflow: auto; white-sp
 /* Space between the editor's sections (title, steps, add step, paste, try run). */
 .panel > fieldset.plain { display: grid; gap: 14px; }
 .actions select.copy-to { width: 120px; min-height: 32px; font-size: 12px; }
+.test-groups { display: grid; gap: 10px; }
+.test-group > summary { cursor: pointer; display: flex; align-items: baseline; gap: 8px; padding: 6px 2px; font-weight: 600; }
+.test-group > summary .muted { font-weight: 400; font-size: 12px; }
+.test-group[open] > summary { margin-bottom: 6px; }

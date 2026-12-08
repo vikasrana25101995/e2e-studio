@@ -187,6 +187,18 @@ describe('test cases', () => {
     expect((await getTest(db, id)).tags).toEqual(['smoke', 'dashboard']);
   });
 
+  it('stores a group, lists it, clears it with null, and keeps it when an update leaves it out', async () => {
+    const { db, projectId } = await project();
+    const id = await saveTest(db, { projectId, title: 'Gr', steps: [{ action: 'goto', url: 'a' }], status: 'draft' });
+    expect((await getTest(db, id)).group_name).toBeNull();
+    await saveTest(db, { id, projectId, title: 'Gr', steps: [{ action: 'goto', url: 'a' }], status: 'saved', group: 'Communication' });
+    expect((await listTests(db, projectId))[0].group_name).toBe('Communication');
+    await saveTest(db, { id, projectId, title: 'Gr2', steps: [{ action: 'goto', url: 'a' }], status: 'saved' });
+    expect((await getTest(db, id)).group_name).toBe('Communication');
+    await saveTest(db, { id, projectId, title: 'Gr3', steps: [{ action: 'goto', url: 'a' }], status: 'saved', group: null });
+    expect((await getTest(db, id)).group_name).toBeNull();
+  });
+
   it('deletes a finished run with its steps but refuses a running one', async () => {
     const { db, projectId } = await project();
     const testId = await saveTest(db, { projectId, title: 'R', steps: [{ action: 'goto', url: 'a' }], status: 'saved' });
