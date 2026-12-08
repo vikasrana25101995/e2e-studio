@@ -33,13 +33,13 @@ export function VariablesPanel({ projectId }: { projectId: string }) {
       {error && <p role="alert" className="error">{error}</p>}
       <h2>Variables</h2>
       <p className="muted">Use as {'{{name}}'} in steps. Shared with your team.</p>
-      <table>
+      <table className="vars-table">
         <tbody>
           {vars.map((v) => (
             <tr key={v.key}>
-              <td><code>{v.key}</code></td>
-              <td>{v.value}</td>
-              <td>
+              <td className="var-name"><code>{v.key}</code></td>
+              <td className="var-value"><span title={v.value}>{v.value}</span></td>
+              <td className="var-delete">
                 <button aria-label={`Delete variable ${v.key}`} onClick={() => void act(deleteVariable(db, projectId, v.key)).catch(() => {})}>✕</button>
               </td>
             </tr>
