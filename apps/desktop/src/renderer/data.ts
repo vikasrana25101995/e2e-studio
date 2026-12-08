@@ -193,6 +193,15 @@ export const listRuns = (db: SupabaseClient, testId: string) =>
 export const listRunSteps = (db: SupabaseClient, runId: string) =>
   q<RunStepRow[]>(db.from('run_steps').select('index, status, error, screenshot_path').eq('run_id', runId).order('index'));
 
+/** Deletes a finished run, its steps (FK cascade) and its uploaded screenshots. */
+export async function deleteRun(db: SupabaseClient, runId: string): Promise<void> {
+  const shots = (await listRunSteps(db, runId)).flatMap((s) => (s.screenshot_path ? [s.screenshot_path] : []));
+  const gone = await q<{ id: string }[]>(db.from('runs').delete().eq('id', runId).select('id'));
+  if (gone.length === 0) throw new Error('This run cannot be deleted: it is still running or already gone.');
+  // ponytail: best effort; a failed remove leaves orphan files in the bucket, harmless but not freed.
+  if (shots.length) await db.storage.from('screenshots').remove(shots);
+}
+
 export async function uploadScreenshot(db: SupabaseClient, teamId: string, runId: string, index: number, png: Uint8Array): Promise<string> {
   const path = `${teamId}/${runId}/${index}.png`;
   const { error } = await db.storage.from('screenshots').upload(path, png, { contentType: 'image/png' });

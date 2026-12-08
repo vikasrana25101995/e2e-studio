@@ -3,6 +3,7 @@ import { getTest, listTests, listVariables, saveTest, type Project, type TestRow
 import { GeneratePanel, type Assist } from './GeneratePanel.tsx';
 import { runInApp, type LiveRun } from './runFlow.ts';
 import { RunsPanel } from './RunsPanel.tsx';
+import { Description } from './Description.tsx';
 import { TestEditor } from './TestEditor.tsx';
 import { db } from './supabase.ts';
 
@@ -140,7 +141,7 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
                 <tr key={t.id}>
                   <td>
                     <button className="link" onClick={() => edit(t.id)}>{t.title}</button>
-                    {t.description && <p className="muted test-desc" title={t.description}>{t.description}</p>}
+                    {t.description && <Description text={t.description} />}
                   </td>
                   <td><span className={`badge ${t.status}`}>{t.status}</span></td>
                   <td><span className={`badge ${t.source}`}>{t.source}</span></td>

@@ -36,7 +36,7 @@ describe('runTest', () => {
     expect(seen).toHaveLength(8);
   });
 
-  it('fails on a missing target, screenshots, and skips the rest', async () => {
+  it('screenshots every step it ran, fails on a missing target, and skips the rest', async () => {
     const r = await runTest(
       {
         title: 'missing',
@@ -52,6 +52,8 @@ describe('runTest', () => {
     expect(r.steps.map((s) => s.status)).toEqual(['passed', 'failed', 'skipped']);
     expect(r.steps[1].error).toContain("Tried: getByRole('button', { name: 'Signup' })");
     expect(r.steps[1].screenshotPath && existsSync(r.steps[1].screenshotPath)).toBe(true);
+    expect(r.steps[0].screenshotPath && existsSync(r.steps[0].screenshotPath)).toBe(true);
+    expect(r.steps[2].screenshotPath).toBeUndefined();
   });
 
   it('fails expectText with the actual text after timeout', async () => {
