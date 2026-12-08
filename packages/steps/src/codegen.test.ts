@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { parseCodegen } from './codegen.ts';
+import { parseCodegen, toPlaywright } from './codegen.ts';
+import type { Step } from './schema.ts';
 
 const SAMPLE = `const { chromium } = require('playwright');
 
@@ -118,5 +119,48 @@ describe('parseCodegen', () => {
       warnings: [],
       title: 'User can sign in',
     });
+  });
+});
+
+describe('toPlaywright', () => {
+  const steps: Step[] = [
+    { action: 'goto', url: 'welcome?token={{admin_token}}' },
+    { action: 'expectVisible', target: '[data-testid="activities-page"]' },
+    { action: 'expectUrl', value: 'clients/activities' },
+    { action: 'click', target: 'MY ACCOUNT button' },
+    { action: 'fill', target: 'Email textbox', value: "it's me" },
+    { action: 'select', target: 'Country combobox', value: 'India' },
+    { action: 'hover', target: 'li#jobs' },
+    { action: 'expectText', target: 'Welcome', value: 'Ajit' },
+    { action: 'expectHidden', target: 'Loading' },
+    { action: 'click', target: 'button' },
+  ];
+
+  it('pastes back into the same steps', () => {
+    const code = toPlaywright({ title: "Ajit's dashboard", steps });
+    const back = parseCodegen(code);
+    expect(back.warnings).toEqual([]);
+    expect(back.title).toBe("Ajit's dashboard");
+    expect(back.steps).toEqual(steps);
+  });
+
+  it('writes locators, keys, waits and screenshots as Playwright calls', () => {
+    const code = toPlaywright({
+      title: 'T',
+      steps: [
+        { action: 'click', target: 'Log in button' },
+        { action: 'click', target: '[data-testid="x"]' },
+        { action: 'click', target: 'Remember me' },
+        { action: 'press', key: 'Enter' },
+        { action: 'wait', ms: 500 },
+        { action: 'screenshot', name: 'home' },
+      ],
+    });
+    expect(code).toContain(`await page.getByRole('button', { name: 'Log in' }).click();`);
+    expect(code).toContain(`await page.locator('[data-testid="x"]').click();`);
+    expect(code).toContain(`await page.getByText('Remember me').click();`);
+    expect(code).toContain(`await page.keyboard.press('Enter');`);
+    expect(code).toContain(`await page.waitForTimeout(500);`);
+    expect(code).toContain(`await page.screenshot({ path: 'home.png' });`);
   });
 });

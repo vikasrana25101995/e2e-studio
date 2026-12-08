@@ -1,4 +1,4 @@
-import type { Step } from './schema.ts';
+import type { Step, TestCase } from './schema.ts';
 import { ROLE_TO_WORD, ROLE_WORDS } from './roles.ts';
 
 // ponytail: regex line parser for codegen's JavaScript target; swap for a TS AST parse if warnings get common.
@@ -102,7 +102,8 @@ export function parseCodegen(source: string, opts: { baseUrl?: string } = {}): {
   let title: string | undefined;
   source.split('\n').forEach((raw, i) => {
     const line = raw.trim();
-    title ??= TEST_START.exec(line)?.[2];
+    const start = TEST_START.exec(line);
+    if (start) title ??= unquote(start[2]);
     if (BOILERPLATE.some((re) => re.test(line))) return;
     const step = /^await (page|expect)/.test(line) ? parseLine(line) : null;
     if (step) steps.push(step);
@@ -120,4 +121,59 @@ export function parseCodegen(source: string, opts: { baseUrl?: string } = {}): {
     }
   });
   return { steps, warnings, title };
+}
+
+// ---------- steps → Playwright code (the reverse of parseCodegen) ----------
+
+const quote = (s: string) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+const LOOKS_CSS = /[#.[\]>:=*]/;
+
+/** A target as the Playwright locator the runner tries first: a role, else CSS-looking text as a selector, else text. */
+function locatorFor(target: string): string {
+  const words = target.trim().split(/\s+/);
+  const role = ROLE_WORDS.get(words.at(-1)!.toLowerCase());
+  if (role) {
+    const name = words.slice(0, -1).join(' ');
+    return name ? `page.getByRole('${role}', { name: ${quote(name)} })` : `page.getByRole('${role}')`;
+  }
+  // ponytail: the runner also tries getByLabel before text; the code shows the likelier match, not every fallback.
+  return LOOKS_CSS.test(target) ? `page.locator(${quote(target)})` : `page.getByText(${quote(target)})`;
+}
+
+function lineFor(step: Step): string {
+  switch (step.action) {
+    case 'goto':
+      return `await page.goto(${quote(step.url)});`;
+    case 'click':
+      return `await ${locatorFor(step.target)}.click();`;
+    case 'hover':
+      return `await ${locatorFor(step.target)}.hover();`;
+    case 'fill':
+      return `await ${locatorFor(step.target)}.fill(${quote(step.value)});`;
+    case 'select':
+      return `await ${locatorFor(step.target)}.selectOption(${quote(step.value)});`;
+    case 'press':
+      return `await page.keyboard.press(${quote(step.key)});`;
+    case 'expectVisible':
+      return `await expect(${locatorFor(step.target)}).toBeVisible();`;
+    case 'expectHidden':
+      return `await expect(${locatorFor(step.target)}).toBeHidden();`;
+    case 'expectText':
+      return `await expect(${locatorFor(step.target)}).toContainText(${quote(step.value)});`;
+    case 'expectUrl':
+      return `await expect(page).toHaveURL(${quote(step.value)});`;
+    case 'wait':
+      return `await page.waitForTimeout(${step.ms});`;
+    case 'screenshot':
+      return `await page.screenshot({ path: ${quote(`${step.name ?? 'screenshot'}.png`)} });`;
+  }
+}
+
+/**
+ * A test as a @playwright/test file in E2E Studio's dialect: URLs are relative to the project's base URL,
+ * toHaveURL means "contains", and {{name}} variables stay as written. Pasting it back gives the same steps.
+ */
+export function toPlaywright(test: TestCase): string {
+  const body = test.steps.map((s) => `  ${lineFor(s)}`).join('\n');
+  return `import { test, expect } from '@playwright/test';\n\ntest(${quote(test.title)}, async ({ page }) => {\n${body}\n});\n`;
 }

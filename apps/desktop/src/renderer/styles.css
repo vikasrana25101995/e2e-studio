@@ -146,6 +146,9 @@ main section, aside { display: grid; gap: 14px; align-content: start; }
 .toolbar h2 { font-size: 17px; }
 .with-runs { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 20px; align-items: start; }
 .with-runs > :only-child { grid-column: 1 / -1; }
+.with-runs { margin-top: 16px; }
+/* Keep each row's badges and actions on the title line when its description opens. */
+.tests-table td { vertical-align: top; }
 .with-aside { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
 @media (max-width: 1100px) { .with-runs, .with-aside { grid-template-columns: 1fr; } }
 .test-title { display: grid; gap: 2px; }
@@ -216,6 +219,8 @@ form.row label { flex: 0 1 320px; }
 .sidebar button.new-project { justify-content: flex-start; border-style: dashed; color: #a5b4fc; }
 .sidebar .new-project-form { padding: 12px; border: 1px solid var(--side-line); border-radius: var(--radius); background: #0b1328; }
 .sidebar .new-project-form .row > * { flex: 1; }
+.tags { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.tag { padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--accent-soft); color: var(--accent-fg); }
 .test-desc { margin-top: 4px; font-size: 12px; color: var(--muted); }
 .test-desc summary { cursor: pointer; width: fit-content; }
 .test-desc p { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -237,6 +242,7 @@ details.import[open] { display: grid; gap: 10px; }
 details.import summary { cursor: pointer; font-weight: 600; color: var(--accent); }
 details.import textarea { font: 12px/1.5 ui-monospace, Menlo, monospace; }
 details.import ul { margin: 0; padding-left: 18px; font-size: 12px; }
+details.import pre.code { margin: 0; max-height: 360px; overflow: auto; white-space: pre; }
 /* Space between the editor's sections (title, steps, add step, paste, try run). */
 .panel > fieldset.plain { display: grid; gap: 14px; }
 .actions select.copy-to { width: 120px; min-height: 32px; font-size: 12px; }

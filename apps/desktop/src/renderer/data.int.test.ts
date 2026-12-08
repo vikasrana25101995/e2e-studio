@@ -177,6 +177,16 @@ describe('test cases', () => {
     expect((await getTest(db, id)).description).toBeNull();
   });
 
+  it('stores tags, lists them, and keeps them when an update leaves them out', async () => {
+    const { db, projectId } = await project();
+    const id = await saveTest(db, { projectId, title: 'G', steps: [{ action: 'goto', url: 'a' }], status: 'draft' });
+    expect((await getTest(db, id)).tags).toEqual([]);
+    await saveTest(db, { id, projectId, title: 'G', steps: [{ action: 'goto', url: 'a' }], status: 'saved', tags: ['smoke', 'dashboard'] });
+    expect((await listTests(db, projectId))[0].tags).toEqual(['smoke', 'dashboard']);
+    await saveTest(db, { id, projectId, title: 'G2', steps: [{ action: 'goto', url: 'a' }], status: 'saved' });
+    expect((await getTest(db, id)).tags).toEqual(['smoke', 'dashboard']);
+  });
+
   it('deletes a finished run with its steps but refuses a running one', async () => {
     const { db, projectId } = await project();
     const testId = await saveTest(db, { projectId, title: 'R', steps: [{ action: 'goto', url: 'a' }], status: 'saved' });

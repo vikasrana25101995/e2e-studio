@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { parseCodegen, type Step } from '@e2e-studio/steps';
+import { parseCodegen, toPlaywright, type Step } from '@e2e-studio/steps';
 import { deleteTest, getTest, listVariables, saveTest, type Project } from './data.ts';
 import type { Assist } from './GeneratePanel.tsx';
 import { tryRun, type LiveRun } from './runFlow.ts';
-import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTimeout, setField, validateSteps, type Action } from './stepForm.ts';
+import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTags, parseTimeout, setField, validateSteps, type Action } from './stepForm.ts';
 import { DownloadBrowser } from './DownloadBrowser.tsx';
 import { db } from './supabase.ts';
 
@@ -14,6 +14,7 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export function TestEditor({ project, testId, assist, onDone }: { project: Project; testId: string | null; assist: Assist | null; onDone: () => void }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [tags, setTags] = useState('');
   const [steps, setSteps] = useState<Step[]>([emptyStep('goto')]);
   const [errors, setErrors] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(testId === null);
@@ -34,6 +35,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
       .then((t) => {
         setTitle(t.title);
         setDescription(t.description ?? '');
+        setTags(t.tags.join(', '));
         setSteps(t.steps);
         setTimeoutSec(t.timeout_ms == null ? '' : String(t.timeout_ms / 1000));
         setLoaded(true);
@@ -70,7 +72,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
     if (!v.ok || !t.ok) return setErrors(errs);
     setBusy(true);
     try {
-      await saveTest(db, { id: testId ?? undefined, projectId: project.id, title: v.test.title, steps: v.test.steps, status, timeoutMs: t.ms, description: description.trim() || null });
+      await saveTest(db, { id: testId ?? undefined, projectId: project.id, title: v.test.title, steps: v.test.steps, status, timeoutMs: t.ms, description: description.trim() || null, tags: parseTags(tags) });
       onDone();
     } catch (e) {
       setErrors([messageOf(e)]);
@@ -137,6 +139,10 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
       <label>
         Description
         <textarea rows={3} maxLength={2000} placeholder="What this test checks (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
+      </label>
+      <label>
+        Tags
+        <input placeholder="Comma-separated, e.g. smoke, dashboard" value={tags} onChange={(e) => setTags(e.target.value)} />
       </label>
       <div className="table-card" style={{ overflowX: 'auto' }}>
       <table className="editor-table">
@@ -205,6 +211,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
           </ul>
         )}
       </details>
+      <PlaywrightCode title={title.trim() || 'Untitled test'} steps={steps} />
       <div className="run-bar">
         <span className="muted">Try it before saving</span>
         <span className="spacer" />
@@ -248,5 +255,22 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
         <pre className="input">{assist.text || '(none)'}</pre>
       </aside>
     </div>
+  );
+}
+
+/** This test's steps as Playwright code, kept in step with the editor; pasting it back gives the same steps. */
+function PlaywrightCode({ title, steps }: { title: string; steps: Step[] }) {
+  const [copied, setCopied] = useState(false);
+  const code = toPlaywright({ title, steps });
+  useEffect(() => setCopied(false), [code]);
+  return (
+    <details className="import">
+      <summary>Playwright code</summary>
+      <p className="muted">These steps as a Playwright test. URLs are relative to the project's base URL, and {'{{name}}'} variables stay as written.</p>
+      <pre aria-label="Generated Playwright code" className="code">{code}</pre>
+      <div className="row">
+        <button onClick={() => void navigator.clipboard.writeText(code).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy code'}</button>
+      </div>
+    </details>
   );
 }
