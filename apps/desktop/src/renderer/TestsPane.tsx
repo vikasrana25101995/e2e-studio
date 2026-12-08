@@ -61,7 +61,7 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
     setNotice(null);
     try {
       const t = await getTest(db, id);
-      await saveTest(db, { projectId: target.id, title: t.title, steps: t.steps, status: t.status, source: t.source, timeoutMs: t.timeout_ms, description: t.description });
+      await saveTest(db, { projectId: target.id, title: t.title, steps: t.steps, status: t.status, source: t.source, timeoutMs: t.timeout_ms, description: t.description, tags: t.tags });
       setNotice(`Copied "${t.title}" to ${target.name}. Check that ${target.name} has the variables it uses.`);
     } catch (e) {
       setError(messageOf(e));
@@ -132,7 +132,7 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
           <p className="panel muted">No tests yet. Create one by hand or generate some with AI.</p>
         ) : (
           <div className="table-card" style={{ overflowX: 'auto' }}>
-          <table>
+          <table className="tests-table">
             <thead>
               <tr><th>Test</th><th>Status</th><th>Source</th><th style={{ textAlign: 'right' }}>Actions</th></tr>
             </thead>
@@ -141,6 +141,11 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
                 <tr key={t.id}>
                   <td>
                     <button className="link" onClick={() => edit(t.id)}>{t.title}</button>
+                    {t.tags.length > 0 && (
+                      <ul className="tags" aria-label={`Tags for ${t.title}`}>
+                        {t.tags.map((tag) => <li key={tag} className="tag">{tag}</li>)}
+                      </ul>
+                    )}
                     {t.description && <Description text={t.description} />}
                   </td>
                   <td><span className={`badge ${t.status}`}>{t.status}</span></td>

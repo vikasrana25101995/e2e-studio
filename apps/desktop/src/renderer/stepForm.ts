@@ -62,3 +62,13 @@ export function parseTimeout(raw: string): { ok: true; ms: number | null } | { o
   const s = Number(raw);
   return Number.isFinite(s) && s >= 1 && s <= 120 ? { ok: true, ms: Math.round(s * 1000) } : { ok: false, error: TIMEOUT_ERROR };
 }
+
+/** Editor "Tags": comma-separated; trimmed, empty and repeated (case-insensitive) dropped, at most 20 of 30 chars. */
+export function parseTags(raw: string): string[] {
+  const seen = new Set<string>();
+  return raw
+    .split(',')
+    .map((t) => t.trim().slice(0, 30))
+    .filter((t) => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()))
+    .slice(0, 20);
+}

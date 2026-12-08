@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTimeout, setField, validateSteps } from './stepForm.ts';
+import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTags, parseTimeout, setField, validateSteps } from './stepForm.ts';
 
 describe('stepForm', () => {
   it('derives the action list from the schema', () => {
@@ -74,5 +74,14 @@ describe('parseTimeout', () => {
     for (const raw of ['0', '0.5', '121', 'abc', '-3']) {
       expect(parseTimeout(raw)).toEqual({ ok: false, error: 'Step timeout must be between 1 and 120 seconds' });
     }
+  });
+});
+
+describe('parseTags', () => {
+  it('trims, drops empty and repeated tags, and caps count and length', () => {
+    expect(parseTags('')).toEqual([]);
+    expect(parseTags(' smoke, Dashboard ,,smoke, SMOKE ,login')).toEqual(['smoke', 'Dashboard', 'login']);
+    expect(parseTags('x'.repeat(40))).toEqual(['x'.repeat(30)]);
+    expect(parseTags(Array.from({ length: 25 }, (_, i) => `t${i}`).join(','))).toHaveLength(20);
   });
 });
