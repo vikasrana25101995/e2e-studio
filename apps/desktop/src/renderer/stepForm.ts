@@ -109,3 +109,45 @@ export function groupTests<T extends { group_name: string | null }>(tests: T[]):
   }
   return [...byKey.values()].sort((a, b) => (a.name === null ? 1 : b.name === null ? -1 : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })));
 }
+
+/** Editor form text from pasted JSON; only the keys given are filled. */
+export type TestJsonFields = { title?: string; description?: string; tags?: string; group?: string; testVars?: string; code?: string };
+
+const JSON_KEYS = ['title', 'description', 'tags', 'group', 'variables', 'code'];
+const strs = (v: unknown) => Array.isArray(v) && v.every((x) => typeof x === 'string');
+
+/**
+ * `{ title, description, tags, group, variables, code }`, all optional: tags a list or comma string,
+ * variables an object of strings, code Playwright as one string or a list of lines.
+ */
+export function parseTestJson(raw: string): { ok: true; fields: TestJsonFields } | { ok: false; error: string } {
+  let j: unknown;
+  try {
+    j = JSON.parse(raw);
+  } catch (e) {
+    return { ok: false, error: `Not valid JSON: ${e instanceof Error ? e.message : e}` };
+  }
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return { ok: false, error: 'JSON must be an object like { "title": … }' };
+  const o = j as Record<string, unknown>;
+  const unknown = Object.keys(o).filter((k) => !JSON_KEYS.includes(k));
+  if (unknown.length) return { ok: false, error: `Unknown JSON key: ${unknown.join(', ')} (use ${JSON_KEYS.join(', ')})` };
+  for (const k of ['title', 'description', 'group'])
+    if (o[k] !== undefined && typeof o[k] !== 'string') return { ok: false, error: `"${k}" must be a string` };
+  if (o.tags !== undefined && typeof o.tags !== 'string' && !strs(o.tags)) return { ok: false, error: '"tags" must be a list of strings or a comma-separated string' };
+  if (o.code !== undefined && typeof o.code !== 'string' && !strs(o.code)) return { ok: false, error: '"code" must be a string or a list of lines' };
+  const v = o.variables;
+  if (v !== undefined && (!v || typeof v !== 'object' || Array.isArray(v) || !Object.values(v).every((x) => typeof x === 'string')))
+    return { ok: false, error: '"variables" must be an object of strings, like { "searchText": "inbox" }' };
+  const fields: TestJsonFields = {};
+  if (o.title !== undefined) fields.title = o.title as string;
+  if (o.description !== undefined) fields.description = o.description as string;
+  if (o.group !== undefined) fields.group = o.group as string;
+  if (o.tags !== undefined) fields.tags = Array.isArray(o.tags) ? o.tags.join(', ') : (o.tags as string);
+  if (o.code !== undefined) fields.code = Array.isArray(o.code) ? o.code.join('\n') : (o.code as string);
+  if (v !== undefined) {
+    fields.testVars = formatTestVars(v as Record<string, string>);
+    const tv = parseTestVars(fields.testVars);
+    if (!tv.ok) return { ok: false, error: `"variables": ${tv.error.replace(/^Line \d+: /, '')}` };
+  }
+  return { ok: true, fields };
+}

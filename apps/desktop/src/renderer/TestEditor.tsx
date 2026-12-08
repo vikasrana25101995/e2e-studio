@@ -3,7 +3,7 @@ import { parseCodegen, toPlaywright, type Step } from '@e2e-studio/steps';
 import { deleteTest, getTest, listVariables, saveTest, type Project } from './data.ts';
 import type { Assist } from './GeneratePanel.tsx';
 import { tryRun, type LiveRun } from './runFlow.ts';
-import { ACTIONS, changeAction, emptyStep, fieldsFor, formatTestVars, parseGroup, parseTags, parseTestVars, parseTimeout, setField, validateSteps, type Action } from './stepForm.ts';
+import { ACTIONS, changeAction, emptyStep, fieldsFor, formatTestVars, parseGroup, parseTags, parseTestJson, parseTestVars, parseTimeout, setField, validateSteps, type Action } from './stepForm.ts';
 import { DownloadBrowser } from './DownloadBrowser.tsx';
 import { db } from './supabase.ts';
 
@@ -57,15 +57,37 @@ export function TestEditor({ project, testId, assist, groups = [], onDone }: { p
   };
 
   function importCode() {
+    // A JSON object fills the form fields it names; its "code" goes on as Playwright.
+    if (code.trim().startsWith('{')) {
+      const j = parseTestJson(code);
+      if (!j.ok) return setErrors([j.error]);
+      const f = j.fields;
+      const r = f.code?.trim() ? parseCodegen(f.code, { baseUrl: project.base_url }) : null;
+      if (r && r.steps.length === 0) return setErrors(['No steps found in the JSON "code".']);
+      setErrors([]);
+      setImportWarnings(r?.warnings ?? []);
+      if (f.title !== undefined) setTitle(f.title);
+      else if (!title.trim() && r?.title) setTitle(r.title);
+      if (f.description !== undefined) setDescription(f.description);
+      if (f.tags !== undefined) setTags(f.tags);
+      if (f.group !== undefined) setGroup(f.group);
+      if (f.testVars !== undefined) setTestVars(f.testVars);
+      if (r) addSteps(r.steps);
+      return setCode('');
+    }
     const r = parseCodegen(code, { baseUrl: project.base_url });
     setImportWarnings(r.warnings);
     if (r.steps.length === 0) return setErrors(['No steps found in that code.']);
     setErrors([]);
-    // A fresh editor holds one blank goto: replace it rather than append after it.
-    const blank = steps.length === 1 && steps[0].action === 'goto' && !steps[0].url;
-    setSteps(blank ? r.steps : [...steps, ...r.steps]);
+    addSteps(r.steps);
     if (!title.trim() && r.title) setTitle(r.title);
     setCode('');
+  }
+
+  function addSteps(added: Step[]) {
+    // A fresh editor holds one blank goto: replace it rather than append after it.
+    const blank = steps.length === 1 && steps[0].action === 'goto' && !steps[0].url;
+    setSteps(blank ? added : [...steps, ...added]);
   }
 
   async function save(status: 'draft' | 'saved') {
@@ -221,11 +243,11 @@ export function TestEditor({ project, testId, assist, groups = [], onDone }: { p
       </div>
       <button className="add-step" onClick={() => setSteps([...steps, emptyStep('click')])}>Add step</button>
       <details className="import">
-        <summary>Paste Playwright code</summary>
-        <p className="muted">Paste a Playwright script or test (JavaScript or TypeScript). Its steps are added to this test.</p>
+        <summary>Paste Playwright code or JSON</summary>
+        <p className="muted">Paste a Playwright script or test (JavaScript or TypeScript): its steps are added to this test. Or paste JSON to fill the form too: <code>{'{ "title", "description", "tags": [], "group", "variables": {}, "code" }'}</code>, every key optional.</p>
         <textarea aria-label="Playwright code" rows={8} spellCheck={false} placeholder={"await page.goto('/login');\nawait page.getByLabel('Email').fill('me@example.com');"} value={code} onChange={(e) => setCode(e.target.value)} />
         <div className="row">
-          <button disabled={!code.trim()} onClick={importCode}>Convert to steps</button>
+          <button disabled={!code.trim()} onClick={importCode}>{code.trim().startsWith('{') ? 'Fill from JSON' : 'Convert to steps'}</button>
         </div>
         {importWarnings.length > 0 && (
           <ul aria-label="Import warnings" className="muted">
