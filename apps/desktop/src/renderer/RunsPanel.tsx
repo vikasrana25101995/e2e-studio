@@ -68,9 +68,8 @@ export function RunsPanel({ test, live, onClose }: { test: TestRow; live: LiveRu
 
   return (
     <section className="panel" aria-label={`Runs for ${test.title}`}>
-      <div className="toolbar">
+      <div className="panel-head">
         <h2>Runs · {test.title}</h2>
-        <span className="spacer" />
         <button className="icon" title="Close" aria-label="Close runs" onClick={onClose}>✕</button>
       </div>
       {test.description && <Description text={test.description} />}
