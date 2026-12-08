@@ -72,3 +72,19 @@ export function parseTags(raw: string): string[] {
     .filter((t) => t && !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()))
     .slice(0, 20);
 }
+
+/** A test's one group: trimmed, blank = none, at most 60 chars (the column's check). */
+export function parseGroup(raw: string): string | null {
+  return raw.trim().slice(0, 60) || null;
+}
+
+/** Tests by group, A-Z (case-insensitive, first spelling wins), list order kept inside; ungrouped last. */
+export function groupTests<T extends { group_name: string | null }>(tests: T[]): { name: string | null; tests: T[] }[] {
+  const byKey = new Map<string, { name: string | null; tests: T[] }>();
+  for (const t of tests) {
+    const key = t.group_name?.toLowerCase() ?? '';
+    if (!byKey.has(key)) byKey.set(key, { name: t.group_name, tests: [] });
+    byKey.get(key)!.tests.push(t);
+  }
+  return [...byKey.values()].sort((a, b) => (a.name === null ? 1 : b.name === null ? -1 : a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })));
+}

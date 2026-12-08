@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTags, parseTimeout, setField, validateSteps } from './stepForm.ts';
+import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTags, parseGroup, groupTests, parseTimeout, setField, validateSteps } from './stepForm.ts';
 
 describe('stepForm', () => {
   it('derives the action list from the schema', () => {
@@ -83,5 +83,29 @@ describe('parseTags', () => {
     expect(parseTags(' smoke, Dashboard ,,smoke, SMOKE ,login')).toEqual(['smoke', 'Dashboard', 'login']);
     expect(parseTags('x'.repeat(40))).toEqual(['x'.repeat(30)]);
     expect(parseTags(Array.from({ length: 25 }, (_, i) => `t${i}`).join(','))).toHaveLength(20);
+  });
+});
+
+describe('parseGroup', () => {
+  it('trims, maps blank to null, and caps length', () => {
+    expect(parseGroup('')).toBeNull();
+    expect(parseGroup('   ')).toBeNull();
+    expect(parseGroup('  Communication ')).toBe('Communication');
+    expect(parseGroup('x'.repeat(80))).toBe('x'.repeat(60));
+  });
+});
+
+describe('groupTests', () => {
+  const t = (title: string, group_name: string | null) => ({ title, group_name });
+  it('groups by name A-Z, case-insensitively, keeps list order inside, and puts ungrouped last', () => {
+    const groups = groupTests([t('a', 'Login'), t('b', null), t('c', 'communication'), t('d', 'Communication'), t('e', 'Login')]);
+    expect(groups.map((g) => [g.name, g.tests.map((x) => x.title)])).toEqual([
+      ['communication', ['c', 'd']],
+      ['Login', ['a', 'e']],
+      [null, ['b']],
+    ]);
+  });
+  it('returns nothing for no tests', () => {
+    expect(groupTests([])).toEqual([]);
   });
 });

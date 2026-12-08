@@ -3,7 +3,7 @@ import { parseCodegen, toPlaywright, type Step } from '@e2e-studio/steps';
 import { deleteTest, getTest, listVariables, saveTest, type Project } from './data.ts';
 import type { Assist } from './GeneratePanel.tsx';
 import { tryRun, type LiveRun } from './runFlow.ts';
-import { ACTIONS, changeAction, emptyStep, fieldsFor, parseTags, parseTimeout, setField, validateSteps, type Action } from './stepForm.ts';
+import { ACTIONS, changeAction, emptyStep, fieldsFor, parseGroup, parseTags, parseTimeout, setField, validateSteps, type Action } from './stepForm.ts';
 import { DownloadBrowser } from './DownloadBrowser.tsx';
 import { db } from './supabase.ts';
 
@@ -11,10 +11,11 @@ const MARK = { passed: '✓', failed: '✗', skipped: '–' } as const;
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function TestEditor({ project, testId, assist, onDone }: { project: Project; testId: string | null; assist: Assist | null; onDone: () => void }) {
+export function TestEditor({ project, testId, assist, groups = [], onDone }: { project: Project; testId: string | null; assist: Assist | null; groups?: string[]; onDone: () => void }) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [tags, setTags] = useState('');
+  const [group, setGroup] = useState('');
   const [steps, setSteps] = useState<Step[]>([emptyStep('goto')]);
   const [errors, setErrors] = useState<string[]>([]);
   const [loaded, setLoaded] = useState(testId === null);
@@ -36,6 +37,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
         setTitle(t.title);
         setDescription(t.description ?? '');
         setTags(t.tags.join(', '));
+        setGroup(t.group_name ?? '');
         setSteps(t.steps);
         setTimeoutSec(t.timeout_ms == null ? '' : String(t.timeout_ms / 1000));
         setLoaded(true);
@@ -72,7 +74,7 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
     if (!v.ok || !t.ok) return setErrors(errs);
     setBusy(true);
     try {
-      await saveTest(db, { id: testId ?? undefined, projectId: project.id, title: v.test.title, steps: v.test.steps, status, timeoutMs: t.ms, description: description.trim() || null, tags: parseTags(tags) });
+      await saveTest(db, { id: testId ?? undefined, projectId: project.id, title: v.test.title, steps: v.test.steps, status, timeoutMs: t.ms, description: description.trim() || null, tags: parseTags(tags), group: parseGroup(group) });
       onDone();
     } catch (e) {
       setErrors([messageOf(e)]);
@@ -143,6 +145,11 @@ export function TestEditor({ project, testId, assist, onDone }: { project: Proje
       <label>
         Tags
         <input placeholder="Comma-separated, e.g. smoke, dashboard" value={tags} onChange={(e) => setTags(e.target.value)} />
+      </label>
+      <label>
+        Group
+        <input list="test-groups" maxLength={60} placeholder="One group for the tests list, e.g. Communication (optional)" value={group} onChange={(e) => setGroup(e.target.value)} />
+        <datalist id="test-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
       </label>
       <div className="table-card" style={{ overflowX: 'auto' }}>
       <table className="editor-table">

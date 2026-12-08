@@ -5,6 +5,7 @@ import { runInApp, type LiveRun } from './runFlow.ts';
 import { RunsPanel } from './RunsPanel.tsx';
 import { Description } from './Description.tsx';
 import { TestEditor } from './TestEditor.tsx';
+import { groupTests } from './stepForm.ts';
 import { db } from './supabase.ts';
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -61,7 +62,7 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
     setNotice(null);
     try {
       const t = await getTest(db, id);
-      await saveTest(db, { projectId: target.id, title: t.title, steps: t.steps, status: t.status, source: t.source, timeoutMs: t.timeout_ms, description: t.description, tags: t.tags });
+      await saveTest(db, { projectId: target.id, title: t.title, steps: t.steps, status: t.status, source: t.source, timeoutMs: t.timeout_ms, description: t.description, tags: t.tags, group: t.group_name });
       setNotice(`Copied "${t.title}" to ${target.name}. Check that ${target.name} has the variables it uses.`);
     } catch (e) {
       setError(messageOf(e));
@@ -78,6 +79,69 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
   }
 
   const edit = (id: string | 'new') => discardOk() && setEditing(id);
+  const groups = groupTests(tests);
+
+  const testsTable = (list: TestSummary[]) => (
+    <div className="table-card" style={{ overflowX: 'auto' }}>
+    <table className="tests-table">
+      <thead>
+        <tr><th>Test</th><th>Status</th><th>Source</th><th style={{ textAlign: 'right' }}>Actions</th></tr>
+      </thead>
+      <tbody>
+        {list.map((t) => (
+          <tr key={t.id}>
+            <td>
+              <button className="link" onClick={() => edit(t.id)}>{t.title}</button>
+              {t.tags.length > 0 && (
+                <ul className="tags" aria-label={`Tags for ${t.title}`}>
+                  {t.tags.map((tag) => <li key={tag} className="tag">{tag}</li>)}
+                </ul>
+              )}
+              {t.description && <Description text={t.description} />}
+            </td>
+            <td><span className={`badge ${t.status}`}>{t.status}</span></td>
+            <td><span className={`badge ${t.source}`}>{t.source}</span></td>
+            <td>
+              <div className="actions">
+                <input
+                  type="checkbox"
+                  aria-label={`Select ${t.title}`}
+                  checked={picked.has(t.id)}
+                  onChange={(e) =>
+                    setPicked((p) => {
+                      const next = new Set(p);
+                      if (e.target.checked) next.add(t.id);
+                      else next.delete(t.id);
+                      return next;
+                    })
+                  }
+                />
+                <button className="icon" title="Run" aria-label={`Run ${t.title}`} disabled={running} onClick={() => void run([t.id])}>▶</button>
+                <button className="icon" title="Runs" aria-label={`Runs for ${t.title}`} onClick={() => void showRuns(t.id)}>↺</button>
+                {others.length > 0 && (
+                  <select
+                    className="copy-to"
+                    aria-label={`Copy ${t.title} to project`}
+                    value=""
+                    onChange={(e) => {
+                      const target = others.find((p) => p.id === e.target.value);
+                      if (target) void copyTo(t.id, target);
+                    }}
+                  >
+                    <option value="" disabled>Copy to…</option>
+                    {others.map((p) => (
+                      <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    </div>
+  );
 
   if (editing) {
     return (
@@ -85,6 +149,7 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
         project={project}
         testId={editing === 'new' ? null : editing}
         assist={editing === 'new' ? assist : null}
+        groups={groups.flatMap((g) => (g.name ? [g.name] : []))}
         onDone={() => {
           setEditing(null);
           setAssist(null);
@@ -131,65 +196,21 @@ export function TestsPane({ project, others }: { project: Project; others: Proje
         {tests.length === 0 ? (
           <p className="panel muted">No tests yet. Create one by hand or generate some with AI.</p>
         ) : (
-          <div className="table-card" style={{ overflowX: 'auto' }}>
-          <table className="tests-table">
-            <thead>
-              <tr><th>Test</th><th>Status</th><th>Source</th><th style={{ textAlign: 'right' }}>Actions</th></tr>
-            </thead>
-            <tbody>
-              {tests.map((t) => (
-                <tr key={t.id}>
-                  <td>
-                    <button className="link" onClick={() => edit(t.id)}>{t.title}</button>
-                    {t.tags.length > 0 && (
-                      <ul className="tags" aria-label={`Tags for ${t.title}`}>
-                        {t.tags.map((tag) => <li key={tag} className="tag">{tag}</li>)}
-                      </ul>
-                    )}
-                    {t.description && <Description text={t.description} />}
-                  </td>
-                  <td><span className={`badge ${t.status}`}>{t.status}</span></td>
-                  <td><span className={`badge ${t.source}`}>{t.source}</span></td>
-                  <td>
-                    <div className="actions">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${t.title}`}
-                        checked={picked.has(t.id)}
-                        onChange={(e) =>
-                          setPicked((p) => {
-                            const next = new Set(p);
-                            if (e.target.checked) next.add(t.id);
-                            else next.delete(t.id);
-                            return next;
-                          })
-                        }
-                      />
-                      <button className="icon" title="Run" aria-label={`Run ${t.title}`} disabled={running} onClick={() => void run([t.id])}>▶</button>
-                      <button className="icon" title="Runs" aria-label={`Runs for ${t.title}`} onClick={() => void showRuns(t.id)}>↺</button>
-                      {others.length > 0 && (
-                        <select
-                          className="copy-to"
-                          aria-label={`Copy ${t.title} to project`}
-                          value=""
-                          onChange={(e) => {
-                            const target = others.find((p) => p.id === e.target.value);
-                            if (target) void copyTo(t.id, target);
-                          }}
-                        >
-                          <option value="" disabled>Copy to…</option>
-                          {others.map((p) => (
-                            <option key={p.id} value={p.id}>{p.name}</option>
-                          ))}
-                        </select>
-                      )}
-                    </div>
-                  </td>
-                </tr>
+          groups.length === 1 && groups[0].name === null ? (
+            testsTable(tests)
+          ) : (
+            <div className="test-groups">
+              {groups.map((g) => (
+                <details key={g.name ?? ''} className="test-group" open>
+                  <summary>
+                    <span>{g.name ?? 'Ungrouped'}</span>
+                    <span className="muted">{g.tests.length} {g.tests.length === 1 ? 'test' : 'tests'}</span>
+                  </summary>
+                  {testsTable(g.tests)}
+                </details>
               ))}
-            </tbody>
-          </table>
-          </div>
+            </div>
+          )
         )}
       </section>
       {selected && <RunsPanel key={selected.id} test={selected} live={live} />}
