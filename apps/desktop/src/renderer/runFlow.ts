@@ -15,12 +15,14 @@ export interface LiveStep {
   error?: string;
   screenshotPath?: string;
   uploadFailed?: boolean;
-  /** Try runs only: the failure screenshot as a local blob: URL (never uploaded). */
+  /** The step's screenshot as a local blob: URL, shown at once; app runs also upload it (screenshotPath). */
   screenshotUrl?: string;
 }
 export interface LiveRun { runId: string; status: 'running' | 'passed' | 'failed'; error?: string; steps: LiveStep[] }
 
 type Done = Extract<RunEvent, { type: 'done' }>;
+// ponytail: blob URLs are never revoked; one per step per run while the app is open. Revoke on unmount if memory grows.
+const blobUrl = (png?: Uint8Array) => (png ? URL.createObjectURL(new Blob([png as Uint8Array<ArrayBuffer>], { type: 'image/png' })) : undefined);
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 interface RunParams {
@@ -82,7 +84,7 @@ export async function runInApp(db: SupabaseClient, ipc: RunnerIpc, p: RunParams)
     const done = new Promise<Done>((r) => (resolveDone = r));
     const off = ipc.onEvent(runId, (e) => {
       if (e.type === 'done') return resolveDone(e);
-      const step: LiveStep = { index: e.index, status: e.status, error: e.error };
+      const step: LiveStep = { index: e.index, status: e.status, error: e.error, screenshotUrl: blobUrl(e.screenshot) };
       live.steps.push(step);
       emit();
       write(async () => {
@@ -151,11 +153,7 @@ export async function tryRun(ipc: RunnerIpc, p: TryRunParams): Promise<LiveRun> 
   const done = new Promise<Done>((r) => (resolveDone = r));
   const off = ipc.onEvent(live.runId, (e) => {
     if (e.type === 'done') return resolveDone(e);
-    // ponytail: blob URLs are not revoked; a few per editor session. Revoke on unmount if this grows.
-    const screenshotUrl = e.screenshot
-      ? URL.createObjectURL(new Blob([e.screenshot as Uint8Array<ArrayBuffer>], { type: 'image/png' }))
-      : undefined;
-    live.steps.push({ index: e.index, status: e.status, error: e.error, screenshotUrl });
+    live.steps.push({ index: e.index, status: e.status, error: e.error, screenshotUrl: blobUrl(e.screenshot) });
     emit();
   });
 

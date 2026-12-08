@@ -83,7 +83,10 @@ export async function runTest(test: TestCase, opts: RunOptions): Promise<RunResu
           throw new Error(`Secret not typed: the page is not on ${new URL(baseUrl).origin}`);
         }
         await executeStep(page, step, { baseUrl, timeoutMs, outDir: opts.outDir, index: i });
-        steps[i] = { index: i, status: 'passed' };
+        // The page as this step left it, for the step-by-step view; a failed capture just leaves no picture.
+        const after = join(opts.outDir, `${i}.png`);
+        const screenshotPath = await page.screenshot({ path: after }).then(() => after, () => undefined);
+        steps[i] = { index: i, status: 'passed', screenshotPath };
         opts.onStep?.(steps[i]);
       } catch (e) {
         const shot = join(opts.outDir, `${i}-failed.png`);

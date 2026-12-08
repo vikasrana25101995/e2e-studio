@@ -7,6 +7,7 @@ import {
   createRun,
   createTeam,
   declineInvite,
+  deleteRun,
   deleteTest,
   deleteVariable,
   generateTests,
@@ -15,6 +16,7 @@ import {
   inviteMember,
   listMembers,
   listProjects,
+  listRuns,
   listTeamInvites,
   listTeams,
   listTests,
@@ -28,6 +30,7 @@ import {
   setMemberRole,
   setTeamAi,
   setVariable,
+  updateRun,
   teamAiKeySet,
   updateProject,
   watchRuns,
@@ -172,6 +175,18 @@ describe('test cases', () => {
     expect((await getTest(db, id)).description).toBe('Checks the dashboard');
     await saveTest(db, { id, projectId, title: 'D3', steps: [{ action: 'goto', url: 'a' }], status: 'saved', description: null });
     expect((await getTest(db, id)).description).toBeNull();
+  });
+
+  it('deletes a finished run with its steps but refuses a running one', async () => {
+    const { db, projectId } = await project();
+    const testId = await saveTest(db, { projectId, title: 'R', steps: [{ action: 'goto', url: 'a' }], status: 'saved' });
+    const done = await createRun(db, testId);
+    await recordSteps(db, done, [{ index: 0, status: 'passed', error: null, screenshot_path: null }]);
+    await updateRun(db, done, { status: 'passed', duration_ms: 5 });
+    const live = await createRun(db, testId);
+    await deleteRun(db, done);
+    expect((await listRuns(db, testId)).map((r) => r.id)).toEqual([live]);
+    await expect(deleteRun(db, live)).rejects.toThrow('cannot be deleted');
   });
 });
 
